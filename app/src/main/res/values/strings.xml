@@ -1,4 +1,23 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">scanico</string>
+
+    <string name="scan">Escanear</string>
+    <string name="no_documents">Aún no hay documentos</string>
+    <plurals name="documents_saved">
+        <item quantity="one">%d documento guardado</item>
+        <item quantity="other">%d documentos guardados</item>
+    </plurals>
+    <string name="saving">Guardando…</string>
+    <string name="saved">Documento guardado</string>
+
+    <string name="default_document_name">Documento %1$s</string>
+    <string name="name_dialog_title">Nombre del documento</string>
+    <string name="name_label">Nombre</string>
+    <string name="name_invalid">Escribe un nombre</string>
+    <string name="save">Guardar</string>
+
+    <string name="error_scanner_unavailable">El escáner no está disponible en este teléfono. Revisa que Google Play Services esté instalado y actualizado.</string>
+    <string name="error_scan_failed">El escaneo falló. Inténtalo de nuevo.</string>
+    <string name="error_save_failed">No se pudo guardar el documento. Revisa que haya espacio libre e inténtalo de nuevo.</string>
 </resources>
