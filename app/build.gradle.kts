@@ -4,11 +4,13 @@ plugins {
 }
 
 android {
-    namespace = "com.scanico.app"
-    compileSdk = 36
+    namespace = "com.bravobytes.scanico"
+    compileSdk {
+        version = release(37) { minorApiLevel = 2 }
+    }
 
     defaultConfig {
-        applicationId = "com.scanico.app"
+        applicationId = "com.bravobytes.scanico"
         minSdk = 26
         targetSdk = 36
         versionCode = 1

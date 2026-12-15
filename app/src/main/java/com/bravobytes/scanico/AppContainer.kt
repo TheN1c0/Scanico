@@ -1,4 +1,4 @@
-package com.scanico.app
+package com.bravobytes.scanico
 
 import android.content.Context
 

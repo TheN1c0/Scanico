@@ -1,4 +1,4 @@
-package com.scanico.app
+package com.bravobytes.scanico
 
 import android.os.Bundle
 import androidx.activity.ComponentActivity
@@ -13,7 +13,7 @@ import androidx.compose.material3.Text
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import com.scanico.app.ui.theme.ScanicoTheme
+import com.bravobytes.scanico.ui.theme.ScanicoTheme
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
