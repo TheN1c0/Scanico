@@ -1,0 +1,31 @@
+# Gradle y Kotlin
+.gradle/
+.kotlin/
+build/
+
+# Android (configuración local y salidas)
+local.properties
+captures/
+.cxx/
+.externalNativeBuild/
+*.apk
+*.aab
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Firma y secretos (nunca subir)
+*.jks
+*.keystore
+keystore.properties
+
+# Logs y volcados de memoria
+*.log
+*.hprof
+
+# Sistema operativo
+.DS_Store
+Thumbs.db
+desktop.ini
