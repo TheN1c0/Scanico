@@ -13,7 +13,7 @@ class AppContainer(context: Context) {
 
     val repository = DocumentRepository(
         dao = database.documentDao(),
-        files = DocumentFiles(context.filesDir),
+        files = DocumentFiles(context.filesDir, context.cacheDir),
         readUri = { uri ->
             context.contentResolver.openInputStream(uri)?.use { it.readBytes() }
                 ?: throw FileNotFoundException(uri.toString())

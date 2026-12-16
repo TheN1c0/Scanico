@@ -20,13 +20,23 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import java.io.File
+import java.io.FileNotFoundException
 
 data class DocumentsUiState(
     /** Páginas escaneadas que esperan nombre. Mientras no esté vacía se muestra el diálogo. */
     val pendingPages: List<Uri> = emptyList(),
     val saving: Boolean = false,
     @StringRes val message: Int? = null,
+    /** Documento con el diálogo de renombrar abierto. */
+    val renaming: DocumentSummary? = null,
+    /** Documento con la confirmación de borrado abierta. */
+    val deleting: DocumentSummary? = null,
+    /** Copia lista para que la UI la abra o comparta con otra app. */
+    val fileAction: FileAction? = null,
 )
+
+data class FileAction(val file: File, val share: Boolean)
 
 class DocumentsViewModel(private val repository: DocumentRepository) : ViewModel() {
     /** null mientras carga la primera vez, para no mostrar el estado vacío por un instante. */
@@ -59,6 +69,57 @@ class DocumentsViewModel(private val repository: DocumentRepository) : ViewModel
                 Log.e(TAG, "No se pudo guardar", e)
                 // Las páginas vuelven a quedar pendientes para reintentar sin escanear de nuevo.
                 _state.update { it.copy(pendingPages = pages, saving = false, message = R.string.error_save_failed) }
+            }
+        }
+    }
+
+    fun open(document: DocumentSummary) = prepareFile(document, share = false)
+
+    fun share(document: DocumentSummary) = prepareFile(document, share = true)
+
+    fun fileActionHandled() = _state.update { it.copy(fileAction = null) }
+
+    private fun prepareFile(document: DocumentSummary, share: Boolean) = runAction {
+        val file = repository.fileToShare(document)
+        _state.update { it.copy(fileAction = FileAction(file, share)) }
+    }
+
+    fun askRename(document: DocumentSummary) = _state.update { it.copy(renaming = document) }
+
+    fun cancelRename() = _state.update { it.copy(renaming = null) }
+
+    fun rename(name: String) {
+        val document = _state.value.renaming ?: return
+        _state.update { it.copy(renaming = null) }
+        runAction { repository.rename(document.id, name) }
+    }
+
+    fun askDelete(document: DocumentSummary) = _state.update { it.copy(deleting = document) }
+
+    fun cancelDelete() = _state.update { it.copy(deleting = null) }
+
+    fun confirmDelete() {
+        val document = _state.value.deleting ?: return
+        _state.update { it.copy(deleting = null) }
+        runAction {
+            repository.delete(document.id)
+            _state.update { it.copy(message = R.string.deleted) }
+        }
+    }
+
+    /** Ejecuta una acción sobre un documento y muestra un mensaje claro si falla. */
+    private fun runAction(action: suspend () -> Unit) {
+        viewModelScope.launch {
+            try {
+                action()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: FileNotFoundException) {
+                Log.e(TAG, "Falta el archivo", e)
+                onError(R.string.error_file_missing)
+            } catch (e: Exception) {
+                Log.e(TAG, "Falló la acción", e)
+                onError(R.string.error_action_failed)
             }
         }
     }

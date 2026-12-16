@@ -19,6 +19,20 @@
     <string name="name_invalid">Escribe un nombre</string>
     <string name="save">Guardar</string>
 
+    <string name="document_actions">Acciones del documento</string>
+    <string name="share">Compartir</string>
+    <string name="share_title">Compartir documento</string>
+    <string name="rename">Cambiar nombre</string>
+    <string name="rename_dialog_title">Cambiar nombre</string>
+    <string name="delete">Borrar</string>
+    <string name="delete_dialog_title">¿Borrar este documento?</string>
+    <string name="delete_dialog_text">Se borrará «%1$s». Esta acción no se puede deshacer.</string>
+    <string name="cancel">Cancelar</string>
+    <string name="deleted">Documento borrado</string>
+
+    <string name="error_no_pdf_app">No hay ninguna app para abrir PDF. Instala un visor de PDF, por ejemplo Google Drive.</string>
+    <string name="error_file_missing">No se encontró el archivo de este documento.</string>
+    <string name="error_action_failed">No se pudo completar la acción. Inténtalo de nuevo.</string>
     <string name="error_scanner_unavailable">El escáner no está disponible en este teléfono. Revisa que Google Play Services esté instalado y actualizado.</string>
     <string name="error_scan_failed">El escaneo falló. Inténtalo de nuevo.</string>
     <string name="error_save_failed">No se pudo guardar el documento. Revisa que haya espacio libre e inténtalo de nuevo.</string>

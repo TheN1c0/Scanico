@@ -13,4 +13,11 @@ interface DocumentDao {
     /** Más recientes primero. Room vuelve a emitir cada vez que cambia la tabla. */
     @Query("SELECT * FROM documents ORDER BY createdAt DESC")
     fun observeAll(): Flow<List<DocumentEntity>>
+
+    /** Solo cambia el nombre: updatedAt marca cambios del contenido (y de la miniatura). */
+    @Query("UPDATE documents SET name = :name WHERE id = :id")
+    suspend fun rename(id: String, name: String)
+
+    @Query("DELETE FROM documents WHERE id = :id")
+    suspend fun delete(id: String)
 }

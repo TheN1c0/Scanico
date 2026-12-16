@@ -1,13 +1,19 @@
 package com.bravobytes.scanico.data.files
 
 import java.io.File
+import java.io.FileNotFoundException
 import java.io.FileOutputStream
 import java.io.IOException
 import java.io.OutputStream
+import java.util.UUID
 
-/** Archivos de los documentos dentro del almacenamiento privado (root = filesDir). */
-class DocumentFiles(private val root: File) {
+/**
+ * Archivos de los documentos dentro del almacenamiento privado (root = filesDir).
+ * Las copias para compartir van en cache/shared/, la única carpeta que ve el FileProvider.
+ */
+class DocumentFiles(private val root: File, private val cache: File) {
     private val documentsDir get() = File(root, DOCUMENTS_DIR)
+    private val sharedDir get() = File(cache, SHARED_DIR)
 
     fun relativePath(id: String) = "$DOCUMENTS_DIR/$id.pdf"
 
@@ -41,8 +47,27 @@ class DocumentFiles(private val root: File) {
         documentsDir.listFiles { f -> f.name.endsWith(TEMP_SUFFIX) }?.forEach { it.delete() }
     }
 
+    /**
+     * Copia el PDF a cache/shared/{carpeta única}/{fileName}, para que la otra app vea el nombre
+     * del documento y no el id. La carpeta única evita choques entre documentos con el mismo nombre.
+     */
+    fun copyForSharing(id: String, fileName: String): File {
+        val source = file(id)
+        if (!source.exists()) throw FileNotFoundException(source.name)
+        val target = File(File(sharedDir, UUID.randomUUID().toString()), fileName)
+        return source.copyTo(target)
+    }
+
+    /** Las copias compartidas se borran al abrir la app: para entonces la otra app ya las leyó. */
+    fun deleteSharedCopies() {
+        sharedDir.deleteRecursively()
+    }
+
+    fun delete(id: String): Boolean = file(id).delete()
+
     private companion object {
         const val DOCUMENTS_DIR = "documents"
+        const val SHARED_DIR = "shared"
         const val TEMP_SUFFIX = ".tmp"
     }
 }

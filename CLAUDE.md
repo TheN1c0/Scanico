@@ -31,6 +31,15 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
   - Miniaturas solo en caché de memoria: se vuelven a dibujar al abrir la app. Si es lento con muchos documentos, guardarlas en `filesDir/thumbnails/`.
   - 13 pruebas unitarias (nuevas: `PdfThumbnailTest`, lista en `DocumentRepositoryTest`).
 
+- **Etapa 3** (commit 15-12-2026):
+  - Tocar un documento lo abre en el visor de PDF; menú ⋮ con Compartir, Cambiar nombre y Borrar (con confirmación).
+  - Abrir y compartir usan una **copia** en `cache/shared/{uuid}/{nombre}.pdf` para que la otra app vea el nombre y no el id. `FileProvider` solo expone `cache/shared/`. Las copias se borran al abrir la app.
+  - `DocumentNames.fileName` limpia `\ / : * ? " < > |` (resuelve el pendiente del ":"; la etapa 6 lo reutiliza al exportar).
+  - Renombrar no cambia `updatedAt` (marca cambios de contenido y de miniatura).
+  - Borrar: primero la fila, después el archivo (si falla, queda un archivo invisible, nunca una fila sin PDF).
+  - Ícono ⋮ como vector propio (`ic_more_vert.xml`), sin agregar librería de íconos.
+  - 18 pruebas unitarias.
+
 ### Decisiones
 - **Versiones:** AGP 9.5.3 (Kotlin integrado, sin plugin `kotlin-android`), Kotlin 2.5.0, KSP 2.3.15, Compose BOM 2026.12.00, Room 2.8.5 (la 3.x está en alfa), ML Kit Document Scanner 16.0.0, JUnit 4.13.2 (solo pruebas).
 - **compileSdk 37.2** (lo exigen core-ktx 1.19.1 y Compose), **targetSdk 36**, minSdk 26.
@@ -40,10 +49,9 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
 - Commits directos a `master`, solo después de probar en el teléfono.
 
 ### Pendiente / riesgos conocidos
-- **Etapa 6:** el nombre por defecto lleva ":"; limpiarlo al exportar (anotado en `DocumentNames.kt`).
 - Si la app se cierra durante el guardado, se cancela (sin basura, pero se pierde ese escaneo). Si pasa en la práctica: WorkManager.
 - Si Android mata el proceso con el diálogo de nombre abierto, se pierden las páginas pendientes.
 - Ícono genérico hasta la etapa 7.
 
 ### Próximo paso
-**Etapa 3:** abrir, compartir, renombrar y borrar con confirmación.
+**Etapa 4:** OCR con texto invisible, `hasText` y búsqueda por texto (decidir antes cómo escribir el texto en el PDF, ya que no usamos PdfBox).

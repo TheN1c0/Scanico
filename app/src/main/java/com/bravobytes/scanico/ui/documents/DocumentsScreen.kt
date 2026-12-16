@@ -1,6 +1,22 @@
 package com.bravobytes.scanico.ui.documents
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.Context
+import android.content.Intent
+import androidx.compose.foundation.clickable
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.res.painterResource
+import androidx.core.content.FileProvider
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
@@ -91,7 +107,43 @@ fun DocumentsScreen(viewModel: DocumentsViewModel = viewModel(factory = Document
 
     if (state.pendingPages.isNotEmpty()) {
         val defaultName = stringResource(R.string.default_document_name, remember { DocumentNames.timestamp(LocalDateTime.now()) })
-        NameDialog(initialName = defaultName, onConfirm = viewModel::save)
+        NameDialog(title = stringResource(R.string.name_dialog_title), initialName = defaultName, onConfirm = viewModel::save)
+    }
+
+    state.renaming?.let { doc ->
+        key(doc.id) { // al renombrar otro documento, el campo parte con su nombre
+            NameDialog(
+                title = stringResource(R.string.rename_dialog_title),
+                initialName = doc.name,
+                onConfirm = viewModel::rename,
+                onDismiss = viewModel::cancelRename,
+            )
+        }
+    }
+
+    state.deleting?.let { doc ->
+        AlertDialog(
+            onDismissRequest = viewModel::cancelDelete,
+            title = { Text(stringResource(R.string.delete_dialog_title)) },
+            text = { Text(stringResource(R.string.delete_dialog_text, doc.name)) },
+            confirmButton = {
+                TextButton(onClick = viewModel::confirmDelete) {
+                    Text(stringResource(R.string.delete), color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = viewModel::cancelDelete) { Text(stringResource(R.string.cancel)) } },
+        )
+    }
+
+    state.fileAction?.let { action ->
+        LaunchedEffect(action) {
+            try {
+                context.startActivity(fileIntent(context, action))
+            } catch (_: ActivityNotFoundException) {
+                viewModel.onError(R.string.error_no_pdf_app)
+            }
+            viewModel.fileActionHandled()
+        }
     }
 
     val list = documents
@@ -123,7 +175,13 @@ fun DocumentsScreen(viewModel: DocumentsViewModel = viewModel(factory = Document
             when {
                 list == null -> Unit // cargando: un instante, sin parpadeo
                 list.isEmpty() -> EmptyState(canScan = !state.saving, onScan = ::startScan)
-                else -> DocumentList(list)
+                else -> DocumentList(
+                    documents = list,
+                    onOpen = viewModel::open,
+                    onShare = viewModel::share,
+                    onRename = viewModel::askRename,
+                    onDelete = viewModel::askDelete,
+                )
             }
         }
     }
@@ -149,8 +207,33 @@ private fun EmptyState(canScan: Boolean, onScan: () -> Unit) {
     }
 }
 
+/** Abrir con el visor de PDF del teléfono, o compartir con el selector del sistema. */
+private fun fileIntent(context: Context, action: FileAction): Intent {
+    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", action.file)
+    return if (action.share) {
+        val send = Intent(Intent.ACTION_SEND)
+            .setType(PDF)
+            .putExtra(Intent.EXTRA_STREAM, uri)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+        send.clipData = ClipData.newRawUri(action.file.name, uri) // muestra el nombre en el selector
+        Intent.createChooser(send, context.getString(R.string.share_title))
+    } else {
+        Intent(Intent.ACTION_VIEW)
+            .setDataAndType(uri, PDF)
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    }
+}
+
+private const val PDF = "application/pdf"
+
 @Composable
-private fun DocumentList(documents: List<DocumentSummary>) {
+private fun DocumentList(
+    documents: List<DocumentSummary>,
+    onOpen: (DocumentSummary) -> Unit,
+    onShare: (DocumentSummary) -> Unit,
+    onRename: (DocumentSummary) -> Unit,
+    onDelete: (DocumentSummary) -> Unit,
+) {
     val dateFormat = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
     // Espacio abajo para que el botón Escanear no tape el último documento.
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
@@ -162,8 +245,31 @@ private fun DocumentList(documents: List<DocumentSummary>) {
                 supportingContent = {
                     Text("$date · ${pluralStringResource(R.plurals.page_count, doc.pageCount, doc.pageCount)}")
                 },
+                trailingContent = {
+                    ActionsMenu(
+                        onShare = { onShare(doc) },
+                        onRename = { onRename(doc) },
+                        onDelete = { onDelete(doc) },
+                    )
+                },
+                modifier = Modifier.clickable { onOpen(doc) },
             )
             HorizontalDivider(Modifier.padding(start = 88.dp))
+        }
+    }
+}
+
+@Composable
+private fun ActionsMenu(onShare: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
+    var expanded by remember { mutableStateOf(false) }
+    Box {
+        IconButton(onClick = { expanded = true }) {
+            Icon(painterResource(R.drawable.ic_more_vert), contentDescription = stringResource(R.string.document_actions))
+        }
+        DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
+            DropdownMenuItem(text = { Text(stringResource(R.string.share)) }, onClick = { expanded = false; onShare() })
+            DropdownMenuItem(text = { Text(stringResource(R.string.rename)) }, onClick = { expanded = false; onRename() })
+            DropdownMenuItem(text = { Text(stringResource(R.string.delete)) }, onClick = { expanded = false; onDelete() })
         }
     }
 }

@@ -19,4 +19,13 @@ class DocumentNamesTest {
         assertNull(DocumentNames.clean("x".repeat(DocumentNames.MAX_LENGTH + 1)))
         assertEquals(DocumentNames.MAX_LENGTH, DocumentNames.clean("x".repeat(DocumentNames.MAX_LENGTH))!!.length)
     }
+
+    @Test
+    fun fileNameReplacesForbiddenCharacters() {
+        assertEquals("Documento 15-12-2026 14-30.pdf", DocumentNames.fileName("Documento 15-12-2026 14:30"))
+        assertEquals("a-b-c-d-e-f-g-h-i.pdf", DocumentNames.fileName("a/b\\c:d*e?f\"g<h>i"))
+        assertEquals("Contrato año 2026.pdf", DocumentNames.fileName("Contrato año 2026"))
+        assertEquals("Notas.pdf", DocumentNames.fileName("Notas..."))
+        assertEquals("Documento.pdf", DocumentNames.fileName("..."))
+    }
 }

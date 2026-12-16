@@ -1,6 +1,7 @@
 package com.bravobytes.scanico.data
 
 import android.net.Uri
+import android.util.Log
 import com.bravobytes.scanico.data.db.DocumentDao
 import com.bravobytes.scanico.data.db.DocumentEntity
 import com.bravobytes.scanico.data.files.DocumentFiles
@@ -10,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.UUID
 
 /** Único punto de acceso a datos para la UI. */
@@ -31,7 +33,26 @@ class DocumentRepository(
         }
     }
 
-    suspend fun deleteLeftovers() = withContext(Dispatchers.IO) { files.deleteTempFiles() }
+    suspend fun deleteLeftovers() = withContext(Dispatchers.IO) {
+        files.deleteTempFiles()
+        files.deleteSharedCopies()
+    }
+
+    /** Copia con el nombre del documento, lista para abrir o compartir. FileNotFoundException si falta el PDF. */
+    suspend fun fileToShare(document: DocumentSummary): File = withContext(Dispatchers.IO) {
+        files.copyForSharing(document.id, DocumentNames.fileName(document.name))
+    }
+
+    suspend fun rename(id: String, name: String) = dao.rename(id, name)
+
+    /**
+     * Primero la fila y después el archivo: si borrar el archivo fallara, queda un archivo
+     * invisible (espacio perdido), nunca un documento en la lista sin su PDF.
+     */
+    suspend fun delete(id: String) = withContext(Dispatchers.IO) {
+        dao.delete(id)
+        if (!files.delete(id)) Log.w(TAG, "No se pudo borrar el PDF de $id")
+    }
 
     suspend fun saveScan(name: String, pages: List<Uri>) = save(name, pages.map { uri -> { readUri(uri) } })
 
@@ -55,5 +76,9 @@ class DocumentRepository(
             file.delete()
             throw e
         }
+    }
+
+    private companion object {
+        const val TAG = "DocumentRepository"
     }
 }

@@ -14,16 +14,26 @@ import androidx.compose.ui.window.DialogProperties
 import com.bravobytes.scanico.R
 import com.bravobytes.scanico.data.DocumentNames
 
-/** Pide el nombre del documento. No se cierra tocando fuera ni con "atrás": cerrar perdería el escaneo. */
+/**
+ * Pide el nombre de un documento.
+ * Sin [onDismiss] (después de escanear) no se puede cerrar tocando fuera ni con "atrás":
+ * cerrar perdería el escaneo. Con [onDismiss] (renombrar) muestra "Cancelar".
+ */
 @Composable
-fun NameDialog(initialName: String, onConfirm: (String) -> Unit) {
+fun NameDialog(
+    title: String,
+    initialName: String,
+    onConfirm: (String) -> Unit,
+    onDismiss: (() -> Unit)? = null,
+) {
     var name by rememberSaveable { mutableStateOf(initialName) }
     val cleaned = DocumentNames.clean(name)
+    val cancellable = onDismiss != null
 
     AlertDialog(
-        onDismissRequest = {},
-        properties = DialogProperties(dismissOnBackPress = false, dismissOnClickOutside = false),
-        title = { Text(stringResource(R.string.name_dialog_title)) },
+        onDismissRequest = { onDismiss?.invoke() },
+        properties = DialogProperties(dismissOnBackPress = cancellable, dismissOnClickOutside = cancellable),
+        title = { Text(title) },
         text = {
             OutlinedTextField(
                 value = name,
@@ -40,6 +50,9 @@ fun NameDialog(initialName: String, onConfirm: (String) -> Unit) {
             TextButton(onClick = { cleaned?.let(onConfirm) }, enabled = cleaned != null) {
                 Text(stringResource(R.string.save))
             }
+        },
+        dismissButton = onDismiss?.let { dismiss ->
+            { TextButton(onClick = dismiss) { Text(stringResource(R.string.cancel)) } }
         },
     )
 }
