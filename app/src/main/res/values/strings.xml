@@ -3,10 +3,12 @@
     <string name="app_name">scanico</string>
 
     <string name="scan">Escanear</string>
+    <string name="documents_title">Documentos</string>
     <string name="no_documents">Aún no hay documentos</string>
-    <plurals name="documents_saved">
-        <item quantity="one">%d documento guardado</item>
-        <item quantity="other">%d documentos guardados</item>
+    <string name="no_documents_hint">Escanea una hoja y quedará guardada aquí como PDF.</string>
+    <plurals name="page_count">
+        <item quantity="one">%d página</item>
+        <item quantity="other">%d páginas</item>
     </plurals>
     <string name="saving">Guardando…</string>
     <string name="saved">Documento guardado</string>

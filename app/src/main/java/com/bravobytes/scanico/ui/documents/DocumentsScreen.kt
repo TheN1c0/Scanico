@@ -5,12 +5,24 @@ import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Button
 import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -23,20 +35,30 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import coil3.compose.AsyncImage
 import com.bravobytes.scanico.R
 import com.bravobytes.scanico.data.DocumentNames
+import com.bravobytes.scanico.data.DocumentSummary
 import com.bravobytes.scanico.data.scanner.DocumentScanner
 import com.bravobytes.scanico.ui.components.NameDialog
+import java.time.Instant
 import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.time.format.FormatStyle
 
 @Composable
 fun DocumentsScreen(viewModel: DocumentsViewModel = viewModel(factory = DocumentsViewModel.Factory)) {
-    val count by viewModel.documentCount.collectAsState()
+    val documents by viewModel.documents.collectAsState()
     val state by viewModel.state.collectAsState()
     val activity = LocalActivity.current
     val context = LocalContext.current
@@ -72,28 +94,95 @@ fun DocumentsScreen(viewModel: DocumentsViewModel = viewModel(factory = Document
         NameDialog(initialName = defaultName, onConfirm = viewModel::save)
     }
 
+    val list = documents
+    val isEmpty = list != null && list.isEmpty()
+
     Scaffold(
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
-            if (!state.saving) {
+            // Con la lista vacía el botón está en el centro de la pantalla.
+            if (!state.saving && !isEmpty) {
                 ExtendedFloatingActionButton(onClick = ::startScan) { Text(stringResource(R.string.scan)) }
             }
         },
     ) { padding ->
-        Column(
-            Modifier.fillMaxSize().padding(padding).padding(24.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
+        Column(Modifier.fillMaxSize().padding(padding)) {
+            Text(
+                stringResource(R.string.documents_title),
+                style = MaterialTheme.typography.headlineSmall,
+                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+            )
             if (state.saving) {
-                CircularProgressIndicator()
-                Text(stringResource(R.string.saving))
-            } else {
-                // Temporal (etapa 1): solo confirma que el guardado persiste. La lista llega en la etapa 2.
-                val text = if (count == 0) stringResource(R.string.no_documents)
-                else pluralStringResource(R.plurals.documents_saved, count, count)
-                Text(text, style = MaterialTheme.typography.titleMedium)
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Text(
+                    stringResource(R.string.saving),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+            when {
+                list == null -> Unit // cargando: un instante, sin parpadeo
+                list.isEmpty() -> EmptyState(canScan = !state.saving, onScan = ::startScan)
+                else -> DocumentList(list)
             }
         }
+    }
+}
+
+@Composable
+private fun EmptyState(canScan: Boolean, onScan: () -> Unit) {
+    Column(
+        Modifier.fillMaxSize().padding(32.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Text(stringResource(R.string.no_documents), style = MaterialTheme.typography.titleMedium)
+        Text(
+            stringResource(R.string.no_documents_hint),
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center,
+        )
+        Button(onClick = onScan, enabled = canScan, modifier = Modifier.padding(top = 8.dp)) {
+            Text(stringResource(R.string.scan))
+        }
+    }
+}
+
+@Composable
+private fun DocumentList(documents: List<DocumentSummary>) {
+    val dateFormat = remember { DateTimeFormatter.ofLocalizedDate(FormatStyle.MEDIUM) }
+    // Espacio abajo para que el botón Escanear no tape el último documento.
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 96.dp)) {
+        items(documents, key = { it.id }) { doc ->
+            val date = Instant.ofEpochMilli(doc.createdAt).atZone(ZoneId.systemDefault()).format(dateFormat)
+            ListItem(
+                leadingContent = { Thumbnail(doc) },
+                headlineContent = { Text(doc.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                supportingContent = {
+                    Text("$date · ${pluralStringResource(R.plurals.page_count, doc.pageCount, doc.pageCount)}")
+                },
+            )
+            HorizontalDivider(Modifier.padding(start = 88.dp))
+        }
+    }
+}
+
+@Composable
+private fun Thumbnail(doc: DocumentSummary) {
+    val shape = RoundedCornerShape(4.dp)
+    Box(
+        Modifier
+            .size(width = 56.dp, height = 72.dp)
+            .clip(shape)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .border(1.dp, MaterialTheme.colorScheme.outlineVariant, shape),
+    ) {
+        AsyncImage(
+            model = doc.thumbnail,
+            contentDescription = null, // el nombre ya describe el documento
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.fillMaxSize(),
+        )
     }
 }

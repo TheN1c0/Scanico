@@ -11,6 +11,7 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.bravobytes.scanico.R
 import com.bravobytes.scanico.ScanicoApp
 import com.bravobytes.scanico.data.DocumentRepository
+import com.bravobytes.scanico.data.DocumentSummary
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -28,8 +29,9 @@ data class DocumentsUiState(
 )
 
 class DocumentsViewModel(private val repository: DocumentRepository) : ViewModel() {
-    val documentCount: StateFlow<Int> =
-        repository.documentCount.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), 0)
+    /** null mientras carga la primera vez, para no mostrar el estado vacío por un instante. */
+    val documents: StateFlow<List<DocumentSummary>?> =
+        repository.documents.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     private val _state = MutableStateFlow(DocumentsUiState())
     val state: StateFlow<DocumentsUiState> = _state.asStateFlow()

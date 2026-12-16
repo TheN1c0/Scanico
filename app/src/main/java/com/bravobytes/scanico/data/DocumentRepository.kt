@@ -5,8 +5,10 @@ import com.bravobytes.scanico.data.db.DocumentDao
 import com.bravobytes.scanico.data.db.DocumentEntity
 import com.bravobytes.scanico.data.files.DocumentFiles
 import com.bravobytes.scanico.data.pdf.PdfBuilder
+import com.bravobytes.scanico.data.pdf.PdfThumbnail
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.util.UUID
 
@@ -17,7 +19,17 @@ class DocumentRepository(
     private val readUri: (Uri) -> ByteArray,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
-    val documentCount: Flow<Int> = dao.count()
+    val documents: Flow<List<DocumentSummary>> = dao.observeAll().map { rows ->
+        rows.map {
+            DocumentSummary(
+                id = it.id,
+                name = it.name,
+                createdAt = it.createdAt,
+                pageCount = it.pageCount,
+                thumbnail = PdfThumbnail(files.file(it.id), it.updatedAt),
+            )
+        }
+    }
 
     suspend fun deleteLeftovers() = withContext(Dispatchers.IO) { files.deleteTempFiles() }
 

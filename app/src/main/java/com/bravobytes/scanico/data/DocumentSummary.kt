@@ -1,0 +1,12 @@
+package com.bravobytes.scanico.data
+
+import com.bravobytes.scanico.data.pdf.PdfThumbnail
+
+/** Lo que la lista necesita de un documento. */
+data class DocumentSummary(
+    val id: String,
+    val name: String,
+    val createdAt: Long,
+    val pageCount: Int,
+    val thumbnail: PdfThumbnail,
+)

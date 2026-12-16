@@ -23,6 +23,13 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
   - Errores: escáner no disponible, escaneo fallido, guardado fallido (las páginas quedan pendientes para reintentar).
   - Pantalla temporal con contador "N documentos guardados" (se reemplaza en la etapa 2).
   - 9 pruebas unitarias: `PdfBuilderTest`, `DocumentNamesTest`, `DocumentRepositoryTest`.
+  - Probada en el teléfono (15-12-2026): el escáner funciona sin el permiso `INTERNET` y el contador sube.
+
+- **Etapa 2** (probada en el teléfono el 15-12-2026):
+  - Lista por fecha (más reciente primero) con miniatura, nombre, fecha y páginas; estado vacío con botón Escanear.
+  - Coil 3.7.0 (`coil-compose`, sin módulo de red) aprobado. `PdfThumbnail` (`data/pdf/`): `Fetcher` propio que dibuja la página 1 con `PdfRenderer` (con candado, un render a la vez).
+  - Miniaturas solo en caché de memoria: se vuelven a dibujar al abrir la app. Si es lento con muchos documentos, guardarlas en `filesDir/thumbnails/`.
+  - 13 pruebas unitarias (nuevas: `PdfThumbnailTest`, lista en `DocumentRepositoryTest`).
 
 ### Decisiones
 - **Versiones:** AGP 9.5.3 (Kotlin integrado, sin plugin `kotlin-android`), Kotlin 2.5.0, KSP 2.3.15, Compose BOM 2026.12.00, Room 2.8.5 (la 3.x está en alfa), ML Kit Document Scanner 16.0.0, JUnit 4.13.2 (solo pruebas).
@@ -36,8 +43,7 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
 - **Etapa 6:** el nombre por defecto lleva ":"; limpiarlo al exportar (anotado en `DocumentNames.kt`).
 - Si la app se cierra durante el guardado, se cancela (sin basura, pero se pierde ese escaneo). Si pasa en la práctica: WorkManager.
 - Si Android mata el proceso con el diálogo de nombre abierto, se pierden las páginas pendientes.
-- Confirmar en el teléfono que el escáner funciona sin el permiso `INTERNET`.
 - Ícono genérico hasta la etapa 7.
 
 ### Próximo paso
-**Etapa 2:** lista de documentos por fecha con miniatura (`PdfRenderer` + Coil), nombre, fecha y páginas; estado vacío con botón para escanear. Antes de agregar Coil: proponer versión, licencia y mantenimiento y esperar aprobación.
+**Etapa 3:** abrir, compartir, renombrar y borrar con confirmación.

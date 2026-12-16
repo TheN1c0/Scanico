@@ -10,6 +10,7 @@ interface DocumentDao {
     @Insert
     suspend fun insert(document: DocumentEntity)
 
-    @Query("SELECT COUNT(*) FROM documents")
-    fun count(): Flow<Int>
+    /** Más recientes primero. Room vuelve a emitir cada vez que cambia la tabla. */
+    @Query("SELECT * FROM documents ORDER BY createdAt DESC")
+    fun observeAll(): Flow<List<DocumentEntity>>
 }

@@ -5,6 +5,7 @@ import com.bravobytes.scanico.data.db.DocumentEntity
 import com.bravobytes.scanico.data.files.DocumentFiles
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -18,12 +19,13 @@ class DocumentRepositoryTest {
     @get:Rule val tmp = TemporaryFolder()
 
     private class FakeDao(val failInsert: Boolean = false) : DocumentDao {
-        val rows = mutableListOf<DocumentEntity>()
+        val table = MutableStateFlow(emptyList<DocumentEntity>())
+        val rows get() = table.value
         override suspend fun insert(document: DocumentEntity) {
             if (failInsert) error("disco lleno")
-            rows += document
+            table.value = listOf(document) + table.value
         }
-        override fun count(): Flow<Int> = MutableStateFlow(rows.size)
+        override fun observeAll(): Flow<List<DocumentEntity>> = table
     }
 
     /** JPEG mínimo en gris de 10x10: SOI, SOF0, EOI. */
@@ -45,6 +47,19 @@ class DocumentRepositoryTest {
         assertEquals(42L, row.createdAt)
         assertEquals(listOf("${row.id}.pdf"), docsDir())
         assertEquals(File(tmp.root, "documents/${row.id}.pdf").length(), row.sizeBytes)
+    }
+
+    @Test
+    fun documentsPointToTheSavedFile() = runBlocking {
+        val repo = repo(FakeDao())
+        repo.save("Contrato", listOf({ jpeg }))
+
+        val doc = repo.documents.first().single()
+        assertEquals("Contrato", doc.name)
+        assertEquals(1, doc.pageCount)
+        assertEquals(File(tmp.root, "documents/${doc.id}.pdf"), doc.thumbnail.file)
+        assertTrue(doc.thumbnail.file.exists())
+        assertEquals(42L, doc.thumbnail.version)
     }
 
     @Test
