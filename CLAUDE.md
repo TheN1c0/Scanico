@@ -31,7 +31,7 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
   - Miniaturas solo en caché de memoria: se vuelven a dibujar al abrir la app. Si es lento con muchos documentos, guardarlas en `filesDir/thumbnails/`.
   - 13 pruebas unitarias (nuevas: `PdfThumbnailTest`, lista en `DocumentRepositoryTest`).
 
-- **Etapa 3** (commit 15-12-2026):
+- **Etapa 3** (probada en el teléfono el 15-12-2026):
   - Tocar un documento lo abre en el visor de PDF; menú ⋮ con Compartir, Cambiar nombre y Borrar (con confirmación).
   - Abrir y compartir usan una **copia** en `cache/shared/{uuid}/{nombre}.pdf` para que la otra app vea el nombre y no el id. `FileProvider` solo expone `cache/shared/`. Las copias se borran al abrir la app.
   - `DocumentNames.fileName` limpia `\ / : * ? " < > |` (resuelve el pendiente del ":"; la etapa 6 lo reutiliza al exportar).
