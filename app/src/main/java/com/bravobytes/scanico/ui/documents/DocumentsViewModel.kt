@@ -40,6 +40,8 @@ data class DocumentsUiState(
     val deleting: DocumentSummary? = null,
     /** Copia lista para que la UI la abra o comparta con otra app. */
     val fileAction: FileAction? = null,
+    /** Documentos seleccionados para unir, en el orden en que se marcaron. */
+    val selected: List<String> = emptyList(),
 )
 
 data class FileAction(val file: File, val share: Boolean)
@@ -59,6 +61,12 @@ class DocumentsViewModel(private val repository: DocumentRepository) : ViewModel
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     fun search(query: String) = _query.update { query }
+
+    fun toggleSelection(id: String) = _state.update {
+        it.copy(selected = if (id in it.selected) it.selected - id else it.selected + id)
+    }
+
+    fun clearSelection() = _state.update { it.copy(selected = emptyList()) }
 
     private val _state = MutableStateFlow(DocumentsUiState())
     val state: StateFlow<DocumentsUiState> = _state.asStateFlow()
@@ -121,6 +129,7 @@ class DocumentsViewModel(private val repository: DocumentRepository) : ViewModel
         _state.update { it.copy(deleting = null) }
         runAction {
             repository.delete(document.id)
+            _state.update { it.copy(selected = it.selected - document.id) }
             _state.update { it.copy(message = R.string.deleted) }
         }
     }

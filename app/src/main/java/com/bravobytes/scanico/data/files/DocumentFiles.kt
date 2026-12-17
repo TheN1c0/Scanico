@@ -10,10 +10,13 @@ import java.util.UUID
 /**
  * Archivos de los documentos dentro del almacenamiento privado (root = filesDir).
  * Las copias para compartir van en cache/shared/, la única carpeta que ve el FileProvider.
+ * cache/imports/ guarda los PDF que se están importando y cache/work/ las hojas dibujadas al guardar.
  */
 class DocumentFiles(private val root: File, private val cache: File) {
     private val documentsDir get() = File(root, DOCUMENTS_DIR)
     private val sharedDir get() = File(cache, SHARED_DIR)
+    private val importsDir get() = File(cache, IMPORTS_DIR)
+    private val workDir get() = File(cache, WORK_DIR)
 
     fun relativePath(id: String) = "$DOCUMENTS_DIR/$id.pdf"
 
@@ -65,9 +68,32 @@ class DocumentFiles(private val root: File, private val cache: File) {
 
     fun delete(id: String): Boolean = file(id).delete()
 
+    /** Archivo nuevo en cache/imports/ para copiar ahí un PDF elegido por la usuaria. */
+    fun newImportFile(): File = File(importsDir.apply { mkdirs() }, "${UUID.randomUUID()}.pdf")
+
+    /** Carpeta temporal para un guardado; se borra al terminar, salga bien o mal. */
+    inline fun <T> withWorkDir(block: (File) -> T): T {
+        val dir = newWorkDir()
+        try {
+            return block(dir)
+        } finally {
+            dir.deleteRecursively()
+        }
+    }
+
+    fun newWorkDir(): File = File(workDir, UUID.randomUUID().toString()).apply { mkdirs() }
+
+    /** Importaciones y hojas temporales que quedaron de una sesión anterior. */
+    fun deleteCacheWork() {
+        importsDir.deleteRecursively()
+        workDir.deleteRecursively()
+    }
+
     private companion object {
         const val DOCUMENTS_DIR = "documents"
         const val SHARED_DIR = "shared"
+        const val IMPORTS_DIR = "imports"
+        const val WORK_DIR = "work"
         const val TEMP_SUFFIX = ".tmp"
     }
 }

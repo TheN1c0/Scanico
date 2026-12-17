@@ -10,7 +10,7 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
 - Revisar permisos del APK: `aapt2 dump permissions` (build-tools 35.0.0). No debe aparecer `INTERNET`.
 - sdkmanager nuevo usa barra: `platforms/android-37.2`, no `platforms;android-37.2`.
 
-## Estado actual (17-12-2026)
+## Estado actual (17-12-2026, etapa 5)
 
 ### Hecho
 - **Etapa 0** (commit `fea7d9c`): proyecto base, package `com.bravobytes.scanico`, Version Catalog, tema M3, `AppContainer`, wrapper Gradle 9.9.4.
@@ -50,11 +50,22 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
   - `testOptions.unitTests.isReturnDefaultValues = true` para que `Log` no falle en pruebas JVM.
   - 27 pruebas unitarias. APK debug: 58 MB (OCR nativo para 4 arquitecturas; desde Play, ~11 MB más en arm64).
 
+- **Etapa 5** (probada en el teléfono el 17-12-2026): unir, importar PDF y editar hojas. Alcance ampliado en `PLAN.md` (sección "Unir e importar").
+  - Toda hoja es JPEG + texto invisible. `PageSource.Pdf(file, index)` o `PageSource.Jpeg` (escaneada); `DocumentRepository.prepare` decide: PDF de scanico → copia JPEG y capa tal cual (`ScanicoPdfReader`); hoja propia sin capa (anterior a la etapa 4) → OCR; otro PDF → `PdfRasterizer` (PdfRenderer, 200 ppp, máx. 3000 px, JPEG 85) + OCR.
+  - `ScanicoPdfReader` solo acepta la estructura exacta de `PdfBuilder` (también el formato viejo sin objeto de fuente); cualquier otra cosa → `NotScanicoPdfException` → se trata como externo. `PdfBuilder.layerText` saca el texto de una capa copiada para la búsqueda.
+  - `saveNew` crea un documento (originales intactos); `replacePages` reescribe `{id}.pdf` de forma atómica y actualiza la fila (`updateContent`), conserva id, nombre y `createdAt`.
+  - `hasText = false` si el OCR falló en alguna hoja (antes: en el documento). `SaveProgress.Page` reemplaza a `Recognizing`.
+  - Importar: SAF (`OpenMultipleDocuments`, sin permisos), copia a `cache/imports/`; hojas dibujadas en `cache/work/{uuid}/`. Ambas se borran al abrir la app. PDF con contraseña → `SecurityException` → mensaje.
+  - Navigation Compose 2.10.2 con rutas tipadas (`DocumentsRoute`, `EditorRoute(documentIds, pdfUris, replace)`) + plugin `kotlin-serialization`. El editor deja su mensaje a la lista vía `savedStateHandle`. Navegar solo si la pantalla está `RESUMED` (doble toque).
+  - Lista: mantener presionado selecciona (orden de selección = orden al unir), "Unir" con ≥2, "Importar PDF" junto al título, "Editar hojas" en el menú ⋮. Editor: grilla de miniaturas (`PdfThumbnail` ahora con `page`), flechas ‹ › para mover, Escanear, Agregar PDF, Guardar. Atrás bloqueado mientras guarda.
+  - `PdfRenderLock` comparte el candado de PdfRenderer entre miniaturas y dibujado.
+  - 38 pruebas unitarias (nuevas: `ScanicoPdfReaderTest`, unir/importar/editar en `DocumentRepositoryTest`).
+
 ### Decisiones
 - **Versiones:** AGP 9.5.3 (Kotlin integrado, sin plugin `kotlin-android`), Kotlin 2.5.0, KSP 2.3.15, Compose BOM 2026.12.00, Room 2.8.5 (la 3.x está en alfa), ML Kit Document Scanner 16.0.0, ML Kit Text Recognition 16.0.1 (incluido, no el de Play Services), JUnit 4.13.2 (solo pruebas).
 - **compileSdk 37.2** (lo exigen core-ktx 1.19.1 y Compose), **targetSdk 36**, minSdk 26.
 - **Sin PdfBox-Android por ahora:** última versión de enero de 2023, sin mantenimiento real. Se usa `PdfBuilder` propio.
-- **Unir PDFs:** se decide en la etapa 5, **sin duplicar las imágenes en disco**.
+- **Unir PDFs:** sin PdfBox (PdfBox-Android abandonado; Apache PDFBox 3 usa `java.awt`). Los PDF externos se convierten a imagen + OCR: se pierden vectores, enlaces y formularios. Si hace falta conservarlos, prototipo con PDFBox 3.
 - **Permisos:** ML Kit (`datatransport`, telemetría) agrega `INTERNET` y `ACCESS_NETWORK_STATE`; se quitan con `tools:node="remove"` en el manifest.
 - Commits directos a `master`, solo después de probar en el teléfono.
 
@@ -62,7 +73,9 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
 - Si la app se cierra durante el guardado, se cancela (sin basura, pero se pierde ese escaneo). Si pasa en la práctica: WorkManager.
 - Si Android mata el proceso con el diálogo de nombre abierto, se pierden las páginas pendientes.
 - Ícono genérico hasta la etapa 7.
-- No hay botón para reintentar el OCR de documentos con `hasText = false` (se deja para la etapa 7).
+- No hay botón para reintentar el OCR de documentos con `hasText = false` (se deja para la etapa 7). Unir o editar hojas sí le hace el OCR a hojas propias sin capa, pero no a las que fallaron con capa vacía.
+- Editor: mover hojas solo con flechas (si molesta con muchas hojas: arrastrar). No se pueden quitar hojas (fuera de la 1.0). Salir sin guardar descarta sin preguntar (los originales no se tocan).
+- Si Android mata el proceso en el editor, al volver se reimportan los PDF de la ruta (el permiso del Uri puede haber caducado → mensaje de error); las hojas agregadas dentro del editor se pierden.
 
 ### Próximo paso
-**Etapa 5:** unir documentos y agregar páginas, conservando la capa de texto y **sin duplicar las imágenes en disco**. Decidir antes cómo unir sin PdfBox (copiar objetos de nuestros propios PDF, o rearmar desde los JPEG + texto guardados).
+**Etapa 6:** exportar una copia a la carpeta que elija (SAF `CreateDocument`, nombre con `DocumentNames.fileName`). La búsqueda por nombre ya está hecha (etapa 4).

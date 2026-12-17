@@ -18,6 +18,16 @@ interface DocumentDao {
     @Query("UPDATE documents SET name = :name WHERE id = :id")
     suspend fun rename(id: String, name: String)
 
+    @Query("SELECT * FROM documents WHERE id = :id")
+    suspend fun get(id: String): DocumentEntity?
+
+    /** Después de reemplazar el PDF (editar hojas): todo menos id, nombre y fecha de creación. */
+    @Query(
+        "UPDATE documents SET pageCount = :pageCount, sizeBytes = :sizeBytes, updatedAt = :updatedAt, " +
+            "hasText = :hasText, textContent = :textContent WHERE id = :id",
+    )
+    suspend fun updateContent(id: String, pageCount: Int, sizeBytes: Long, updatedAt: Long, hasText: Boolean, textContent: String)
+
     @Query("DELETE FROM documents WHERE id = :id")
     suspend fun delete(id: String)
 }

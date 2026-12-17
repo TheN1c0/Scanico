@@ -7,6 +7,8 @@ import com.bravobytes.scanico.data.ocr.PageText
 import com.bravobytes.scanico.data.ocr.TextLine
 import com.bravobytes.scanico.data.ocr.TextRecognizer
 import com.bravobytes.scanico.data.ocr.TextWord
+import com.bravobytes.scanico.data.pdf.PdfRasterizer
+import android.net.Uri
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -39,6 +41,28 @@ class DocumentRepositoryTest {
         override suspend fun delete(id: String) {
             table.value = table.value.filterNot { it.id == id }
         }
+        override suspend fun get(id: String) = table.value.firstOrNull { it.id == id }
+        override suspend fun updateContent(id: String, pageCount: Int, sizeBytes: Long, updatedAt: Long, hasText: Boolean, textContent: String) {
+            table.value = table.value.map {
+                if (it.id == id) it.copy(pageCount = pageCount, sizeBytes = sizeBytes, updatedAt = updatedAt, hasText = hasText, textContent = textContent) else it
+            }
+        }
+    }
+
+    /** "Dibuja" cualquier PDF externo como el JPEG de prueba y anota qué hojas dibujó. */
+    private inner class FakeRasterizer(val pages: Int = 2) : PdfRasterizer {
+        val rendered = mutableListOf<Int>()
+        override suspend fun pageCount(file: File) = if (file.readText() == "con clave") throw SecurityException("clave") else pages
+        override suspend fun renderJpeg(file: File, index: Int): ByteArray {
+            rendered += index
+            return jpeg
+        }
+    }
+
+    private class FakeContent : ContentReader {
+        override fun read(uri: Uri): ByteArray = error("no usado")
+        override fun copy(uri: Uri, target: File) = error("no usado")
+        override fun displayName(uri: Uri): String? = error("no usado")
     }
 
     /** JPEG mínimo en gris de 10x10: SOI, SOF0, EOI. */
@@ -47,13 +71,28 @@ class DocumentRepositoryTest {
 
     private val noText = TextRecognizer { PageText(10, 10, emptyList()) }
 
-    private fun repo(dao: DocumentDao, recognizer: TextRecognizer = noText) = DocumentRepository(
+    private fun repo(
+        dao: DocumentDao,
+        recognizer: TextRecognizer = noText,
+        rasterizer: PdfRasterizer = FakeRasterizer(),
+        clock: () -> Long = { 42L },
+    ) = DocumentRepository(
         dao,
         DocumentFiles(File(tmp.root, "files"), File(tmp.root, "cache")),
-        readUri = { error("no usado") },
+        content = FakeContent(),
         recognizer = recognizer,
-        clock = { 42L },
+        rasterizer = rasterizer,
+        clock = clock,
     )
+
+    /** OCR de prueba que devuelve "hoja N" (N cuenta las llamadas). */
+    private class CountingRecognizer : TextRecognizer {
+        var calls = 0
+        override suspend fun recognize(jpeg: ByteArray): PageText {
+            calls++
+            return PageText(10, 10, listOf(TextLine(0f, 5f, listOf(TextWord("hoja", 0f, 2f), TextWord("$calls", 3f, 5f)))))
+        }
+    }
 
     private fun pageWith(vararg lines: String) =
         PageText(10, 10, lines.map { line -> TextLine(0f, 5f, line.split(" ").map { TextWord(it, 0f, 5f) }) })
@@ -167,7 +206,7 @@ class DocumentRepositoryTest {
         assertTrue(row.hasText)
         assertEquals("boleta de luz\ncamion\n\ntotal \$12.990", row.textContent)
         assertEquals(
-            listOf(SaveProgress.Recognizing(1, 2), SaveProgress.Recognizing(2, 2), SaveProgress.Writing),
+            listOf(SaveProgress.Page(1, 2), SaveProgress.Page(2, 2), SaveProgress.Writing),
             progress,
         )
         val pdf = File(tmp.root, "files/documents/${row.id}.pdf").readText(Charsets.ISO_8859_1)
@@ -192,6 +231,113 @@ class DocumentRepositoryTest {
         repo.save("Carta Ñuñoa", listOf({ jpeg }))
 
         assertEquals("carta nunoa\nsenor garcia", repo.documents.first().single().searchText)
+    }
+
+    @Test
+    fun mergeCopiesTextOfOwnPagesWithoutOcr() = runBlocking {
+        val dao = FakeDao()
+        val ocr = CountingRecognizer()
+        val repo = repo(dao, recognizer = ocr)
+        repo.save("A", listOf({ jpeg }, { jpeg })) // hoja 1, hoja 2
+        repo.save("B", listOf({ jpeg }))           // hoja 3
+        val a = dao.rows.first { it.name == "A" }
+        val b = dao.rows.first { it.name == "B" }
+        assertEquals(3, ocr.calls)
+
+        val pages = repo.documentPages(b.id).pages + repo.documentPages(a.id).pages.reversed()
+        assertTrue(repo.saveNew("Unido", pages))
+
+        assertEquals(3, ocr.calls) // el texto se copió, no se volvió a reconocer
+        val merged = dao.rows.first { it.name == "Unido" }
+        assertEquals(3, merged.pageCount)
+        assertTrue(merged.hasText)
+        assertEquals("hoja 3\n\nhoja 2\n\nhoja 1", merged.textContent)
+        assertEquals(listOf("A", "B", "Unido").sorted(), dao.rows.map { it.name }.sorted())
+    }
+
+    @Test
+    fun externalPdfIsRenderedAndRecognized() = runBlocking {
+        val dao = FakeDao()
+        val ocr = CountingRecognizer()
+        val rasterizer = FakeRasterizer(pages = 2)
+        val external = File(tmp.root, "descarga.pdf").apply { writeText("%PDF-1.7 de otra app") }
+
+        repo(dao, recognizer = ocr, rasterizer = rasterizer).saveNew("Importado", listOf(PageSource.Pdf(external, 1), PageSource.Pdf(external, 0)))
+
+        assertEquals(listOf(1, 0), rasterizer.rendered)
+        assertEquals(2, ocr.calls)
+        assertEquals("hoja 1\n\nhoja 2", dao.rows.single().textContent)
+        assertTrue(File(tmp.root, "cache/work").listFiles().orEmpty().isEmpty()) // sin temporales
+    }
+
+    @Test
+    fun oldPagesWithoutTextGetOcrWhenMerged() = runBlocking {
+        val dao = FakeDao()
+        val repo = repo(dao, recognizer = { error("sin OCR") })
+        repo.save("Viejo", listOf({ jpeg }))
+        assertFalse(dao.rows.single().hasText)
+
+        val ocr = CountingRecognizer()
+        repo(dao, recognizer = ocr).saveNew("Con texto", repo.documentPages(dao.rows.single().id).pages)
+        assertEquals(1, ocr.calls)
+        assertTrue(dao.rows.first { it.name == "Con texto" }.hasText)
+    }
+
+    @Test
+    fun replacePagesReordersAndKeepsIdentity() = runBlocking {
+        val dao = FakeDao()
+        var now = 42L
+        val repo = repo(dao, recognizer = CountingRecognizer(), clock = { now })
+        repo.save("Doc", listOf({ jpeg }, { jpeg }))
+        val before = dao.rows.single()
+
+        now = 99L
+        val pages = repo.documentPages(before.id).pages
+        repo.replacePages(before.id, pages.reversed() + pages.first())
+
+        val after = dao.rows.single()
+        assertEquals(before.id, after.id)
+        assertEquals("Doc", after.name)
+        assertEquals(42L, after.createdAt)
+        assertEquals(99L, after.updatedAt)
+        assertEquals(3, after.pageCount)
+        assertEquals("hoja 2\n\nhoja 1\n\nhoja 1", after.textContent)
+        assertEquals(listOf("${before.id}.pdf"), docsDir())
+    }
+
+    @Test
+    fun failedReplaceLeavesDocumentUntouched() = runBlocking {
+        val dao = FakeDao()
+        val repo = repo(dao)
+        repo.save("Doc", listOf({ jpeg }))
+        val row = dao.rows.single()
+        val file = File(tmp.root, "files/documents/${row.id}.pdf")
+        val bytes = file.readBytes().toList()
+
+        try {
+            repo.replacePages(row.id, listOf(PageSource.Jpeg("roto") { "no es jpeg".toByteArray() }))
+            fail("debía fallar")
+        } catch (_: IllegalArgumentException) {
+        }
+        assertEquals(row, dao.rows.single())
+        assertEquals(bytes, file.readBytes().toList())
+        assertEquals(listOf("${row.id}.pdf"), docsDir())
+    }
+
+    @Test
+    fun importCopiesPdfAndCountsPages() = runBlocking {
+        val repo = repo(FakeDao(), rasterizer = FakeRasterizer(pages = 3))
+        val pdf = repo.importPdf("Boleta.pdf") { it.writeText("pdf") }
+        assertEquals("Boleta", pdf.name)
+        assertEquals(listOf(0, 1, 2), pdf.pages.map { it.index })
+        assertEquals("pdf", pdf.pages.first().file.readText())
+
+        try {
+            repo.importPdf("Clave.pdf") { it.writeText("con clave") }
+            fail("debía fallar")
+        } catch (_: SecurityException) {
+        }
+        assertEquals(1, File(tmp.root, "cache/imports").listFiles()!!.size) // la copia fallida se borró
     }
 
     @Test

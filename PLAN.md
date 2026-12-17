@@ -2,7 +2,7 @@
 
 App Android gratuita para **digitalizar documentos**: escanear hojas, dejarlas limpias y rectas como un PDF digital, con texto que se puede buscar y copiar, y poder unir documentos. Todo ocurre en el teléfono: sin cuentas, sin servidores, sin analítica ni anuncios.
 
-La meta es ofrecer gratis lo que otras apps cobran: **limpieza de imagen, OCR (texto copiable) y unir PDFs**. Esas tres cosas son la prioridad de la 1.0.
+La meta es ofrecer gratis lo que otras apps cobran: **limpieza de imagen, OCR (texto copiable) y unir PDFs** (propios o descargados). Esas tres cosas son la prioridad de la 1.0.
 
 ## Principios
 
@@ -22,7 +22,7 @@ La meta es ofrecer gratis lo que otras apps cobran: **limpieza de imagen, OCR (t
 | Asincronía            | Coroutines + Flow                                                         | Oficial                                                                                                                    |
 | Escáner               | ML Kit Document Scanner, modo `SCANNER_MODE_FULL`                         | Recorte, perspectiva, escala de grises y limpieza con ML (aclara el fondo y quita sombras); permite importar desde galería |
 | OCR                   | ML Kit Text Recognition, versión **incluida en la app** (alfabeto latino) | Funciona sin internet y entrega texto con la posición de cada palabra                                                      |
-| Armado y unión de PDF | PdfBox-Android (Apache 2.0)                                               | Permite poner texto invisible sobre la imagen y unir PDFs sin perder esa capa                                              |
+| Armado y unión de PDF | `PdfBuilder` propio + `PdfRenderer` (incluido en Android)                 | Texto invisible sobre la imagen; une cualquier PDF sin librerías (ver "Unir e importar")                                   |
 | Base de datos         | Room (con KSP)                                                            | Oficial, con migraciones                                                                                                   |
 | Miniaturas            | `PdfRenderer` (incluido en Android) + Coil                                | Sin librerías de terceros                                                                                                  |
 | Archivos              | Almacenamiento privado + `FileProvider` + selector del sistema (SAF)      | Sin permisos de almacenamiento                                                                                             |
@@ -31,7 +31,7 @@ La meta es ofrecer gratis lo que otras apps cobran: **limpieza de imagen, OCR (t
 
 **Versiones:** las últimas estables al crear el proyecto. `minSdk 26`. `targetSdk` el que exija Google Play.
 
-**Por verificar antes de integrar (no está confirmado):** versión y mantenimiento actual de PdfBox-Android, su peso en el APK, reglas de R8 que necesite, y que el texto invisible quede bien posicionado. Si alguna falla, se evalúa otra librería con licencia permisiva.
+**PdfBox descartado (diciembre de 2026):** PdfBox-Android no se actualiza desde enero de 2023 (128 problemas abiertos) y Apache PDFBox 3 está hecho para PC (usa `java.awt`, que Android no tiene). Si algún día hace falta conservar PDF digitales sin convertirlos a imagen, se prueba PDFBox 3 en un prototipo antes de decidir.
 
 **Sin permisos peligrosos:** el escáner maneja la cámara por su cuenta.
 
@@ -41,14 +41,24 @@ El PDF que entrega ML Kit contiene solo imágenes. Para que tenga texto copiable
 
 1. El escáner devuelve las páginas como **JPEG** (ya recortadas, enderezadas y limpias).
 2. El OCR lee cada página y entrega palabras con su posición.
-3. PdfBox-Android crea el PDF: la imagen de cada página con el texto **invisible** encima, en su lugar exacto.
+3. `PdfBuilder` crea el PDF: la imagen de cada página con el texto **invisible** encima, en su lugar exacto.
 4. Se guarda de forma atómica: se escribe en un archivo temporal y, solo si todo salió bien, se renombra y se inserta la fila en la base.
 
 Así el PDF se ve como una hoja digital y, al abrirlo en el PC (Chrome, Adobe, Edge), se puede buscar con Ctrl+F y seleccionar o copiar texto.
 
 **Si el OCR falla o se cancela,** el documento se guarda igual, sin capa de texto, y queda marcado (`hasText = false`) para poder reintentarlo.
 
-**Unir** dos o más documentos se hace con PdfBox-Android sobre los PDF ya armados, así se conserva la capa de texto. **No se reconvierte a imagen.**
+## Unir e importar (decisión clave)
+
+Cada hoja de un documento de scanico es siempre **una imagen JPEG con texto invisible encima**. Unir, importar, agregar hojas o cambiarlas de orden es volver a armar el PDF con `PdfBuilder`, a partir de hojas que vienen de tres lugares:
+
+- **PDF armado por scanico** (los propios, o uno exportado y vuelto a importar): se copian el JPEG y la capa de texto **tal cual**, sin recomprimir ni repetir el OCR. Si una hoja no tiene texto (documentos de antes de la etapa 4), se le hace el OCR.
+- **Cualquier otro PDF** (descargas, memoria, Drive): `PdfRenderer` dibuja cada hoja a ~200 ppp, se guarda como JPEG y pasa por el OCR. Así también los PDF escaneados sin texto quedan buscables.
+- **Hojas recién escaneadas:** como siempre, JPEG + OCR.
+
+**Lo que se pierde con PDF externos:** el texto original se vuelve imagen + texto del OCR (al hacer mucho zoom se nota que es imagen), el archivo pesa más, y se pierden enlaces y formularios. Los PDF con contraseña no se pueden abrir.
+
+El resultado se guarda de forma atómica, como un escaneo. **Unir crea un documento nuevo; los originales no se tocan.** Editar las hojas de un documento lo reemplaza solo cuando el nuevo PDF quedó completo.
 
 ## Arquitectura
 
@@ -64,7 +74,7 @@ app/src/main/java/.../scanico/
 │   ├── theme/
 │   ├── navigation/          Rutas tipadas y NavHost
 │   ├── documents/           Lista, búsqueda, selección múltiple, botón escanear
-│   ├── merge/               Elegir orden y nombre al unir
+│   ├── editor/              Hojas de un documento: ordenar, agregar (escáner o PDF), unir, importar
 │   └── components/          Diálogos (nombre, renombrar, confirmar borrado, progreso)
 │
 └── data/
@@ -73,7 +83,7 @@ app/src/main/java/.../scanico/
     ├── files/                  DocumentFiles: rutas, copiar, borrar, miniaturas
     ├── scanner/                Configuración del escáner de ML Kit
     ├── ocr/                    TextRecognizer: imagen → palabras con posición
-    └── pdf/                    PdfBuilder (imágenes + texto → PDF) y PdfMerger
+    └── pdf/                    PdfBuilder (imágenes + texto → PDF), lector de PDF propios, PdfRenderer
 ```
 
 **Reglas:**
@@ -107,12 +117,13 @@ Base versión 1 con `exportSchema = true` y esquemas guardados en el repo (`app/
 
 1. **Escanear** varias páginas con el escáner en modo completo (aspecto de hoja digital: recta, fondo aclarado, sin sombras), o importar desde la galería.
 2. **OCR automático** al guardar: el PDF queda con texto buscable y copiable.
-3. **Unir documentos:** seleccionar 2 o más en la lista, elegir el orden y el nombre. El original se conserva hasta que ella decida borrarlo.
-4. **Agregar páginas** a un documento existente (escanear más y anexarlas).
+3. **Unir documentos:** seleccionar 2 o más en la lista, sumar PDF del teléfono si quiere, elegir el orden de las hojas y el nombre. Los originales se conservan hasta que ella decida borrarlos.
+4. **Importar PDF** descargados o guardados en el teléfono (quedan con texto buscable gracias al OCR).
+5. **Editar las hojas** de un documento: cambiarlas de orden y agregar más (escaneadas o de otro PDF).
 
-**Gestión** 5. **Lista** por fecha, con miniatura, nombre, fecha y número de páginas. 6. **Buscar** por nombre y por texto dentro de los documentos. 7. **Abrir** en el visor PDF del teléfono, **compartir**, **renombrar**, **exportar** a la carpeta que elija, **borrar** con confirmación. 8. **Estado vacío** con explicación y botón para escanear.
+**Gestión** 6. **Lista** por fecha, con miniatura, nombre, fecha y número de páginas. 7. **Buscar** por nombre y por texto dentro de los documentos. 8. **Abrir** en el visor PDF del teléfono, **compartir**, **renombrar**, **exportar** a la carpeta que elija, **borrar** con confirmación. 9. **Estado vacío** con explicación y botones para escanear o importar.
 
-**Errores con mensaje claro:** escaneo cancelado (solo volver), dispositivo sin soporte o sin Google Play Services, sin espacio, no hay app para abrir PDF, archivo faltante, OCR que falló (se guarda sin texto).
+**Errores con mensaje claro:** escaneo cancelado (solo volver), dispositivo sin soporte o sin Google Play Services, sin espacio, no hay app para abrir PDF, archivo faltante, OCR que falló (se guarda sin texto), PDF con contraseña o dañado.
 
 ## Calidad de imagen
 
@@ -122,7 +133,7 @@ Calidad JPEG y resolución se fijan en un valor equilibrado (nitidez para OCR, p
 
 ## Fuera de la 1.0
 
-Comprimir con niveles, carpetas o etiquetas, visor propio, reordenar o girar páginas dentro de un documento, papelera, bloqueo con huella, cifrado, OCR de otros alfabetos o de escritura a mano, idioma inglés, iOS.
+Comprimir con niveles, carpetas o etiquetas, visor propio, girar o quitar hojas, conservar PDF digitales sin convertirlos a imagen, papelera, bloqueo con huella, cifrado, OCR de otros alfabetos o de escritura a mano, idioma inglés, iOS.
 
 ## Privacidad y respaldo
 
@@ -142,7 +153,7 @@ Cada etapa se prueba en el teléfono físico y termina en un commit.
 | 2   | Lista con miniaturas y estado vacío                                                              | Veo mis documentos al abrir la app                                      |
 | 3   | Acciones: abrir, compartir, renombrar, borrar con confirmación                                   | Todas funcionan desde la lista                                          |
 | 4   | **OCR:** texto invisible en el PDF, `hasText`, búsqueda por texto                                | Abro el PDF en el PC, busco una palabra con Ctrl+F y puedo copiar texto |
-| 5   | **Unir y agregar páginas**                                                                       | Uno 2 documentos y el resultado conserva el texto copiable              |
+| 5   | **Unir, importar PDF y editar hojas** (ordenar, agregar escaneadas o de otro PDF)                | Uno un escaneo con un PDF descargado, cambio el orden y todo el texto se puede copiar |
 | 6   | Exportar y búsqueda por nombre                                                                   | Guardo una copia en Descargas                                           |
 | 7   | Pulido: errores claros, ícono, calidad de imagen con hojas reales, pruebas                       | Probado en mi teléfono y en el de ella sin fallos                       |
 | 8   | Publicación: build release con R8, firma, prueba interna en Play, ficha y política de privacidad | Ella la instala desde Play                                              |
@@ -152,11 +163,11 @@ Cada etapa se prueba en el teléfono físico y termina en un commit.
 ## Pruebas
 
 - **Prueba de aceptación del OCR (etapa 4):** abrir el PDF en Chrome del PC; Ctrl+F encuentra una palabra del documento; seleccionar y copiar un párrafo da texto legible, con tildes y eñes correctas.
-- **Unión (etapa 5):** el PDF unido tiene todas las páginas en el orden elegido y el texto sigue copiable.
+- **Unión (etapa 5):** el PDF unido tiene todas las páginas en el orden elegido; el texto de las hojas propias sigue copiable sin cambios y el de los PDF externos sale del OCR.
 - **Unitarias:** nombres válidos y nombre por defecto; `DocumentFiles`; guardado atómico (si falla a medias, no queda fila ni archivo suelto).
 - **Room:** prueba de migración desde que exista la versión 2.
 - **Manual en cada etapa:** escanear, cerrar la app y volver a abrir; rotar; modo oscuro.
-- **Antes de publicar:** probar la build **release** (R8 y PdfBox pueden fallar solo ahí) y un documento de 20 páginas para medir tiempo y memoria del OCR.
+- **Antes de publicar:** probar la build **release** (R8 puede fallar solo ahí) y un documento de 20 páginas para medir tiempo y memoria del OCR.
 
 ## Cuándo crecer
 

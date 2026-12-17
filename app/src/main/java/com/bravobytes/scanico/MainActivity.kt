@@ -4,7 +4,7 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import com.bravobytes.scanico.ui.documents.DocumentsScreen
+import com.bravobytes.scanico.ui.navigation.ScanicoNavHost
 import com.bravobytes.scanico.ui.theme.ScanicoTheme
 
 class MainActivity : ComponentActivity() {
@@ -13,7 +13,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             ScanicoTheme {
-                DocumentsScreen()
+                ScanicoNavHost()
             }
         }
     }

@@ -21,21 +21,21 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * Miniatura de la primera página de un PDF, para usar como `model` de Coil.
- * [version] (updatedAt) cambia cuando el documento cambia, así la caché no muestra una imagen vieja.
+ * Miniatura de la hoja [page] de un PDF (por defecto la primera), para usar como `model` de Coil.
+ * [version] cambia cuando el documento cambia, así la caché no muestra una imagen vieja.
  */
-data class PdfThumbnail(val file: File, val version: Long) {
+data class PdfThumbnail(val file: File, val version: Long, val page: Int = 0) {
 
     class Key : Keyer<PdfThumbnail> {
-        override fun key(data: PdfThumbnail, options: Options) = "pdf-thumb:${data.file.path}:${data.version}"
+        override fun key(data: PdfThumbnail, options: Options) = "pdf-thumb:${data.file.path}:${data.version}:${data.page}"
     }
 
-    /** Dibuja la primera página con PdfRenderer (incluido en Android) al tamaño que pide la vista. */
+    /** Dibuja la hoja con PdfRenderer (incluido en Android) al tamaño que pide la vista. */
     class Fetch(private val data: PdfThumbnail, private val options: Options) : Fetcher {
-        override suspend fun fetch(): FetchResult = renderLock.withLock {
+        override suspend fun fetch(): FetchResult = PdfRenderLock.mutex.withLock {
             ParcelFileDescriptor.open(data.file, ParcelFileDescriptor.MODE_READ_ONLY).use { fd ->
                 PdfRenderer(fd).use { renderer ->
-                    renderer.openPage(0).use { page ->
+                    renderer.openPage(data.page).use { page ->
                         val (w, h) = fitInside(
                             page.width, page.height,
                             options.size.width.pxOrElse { DEFAULT_PX },
@@ -58,13 +58,15 @@ data class PdfThumbnail(val file: File, val version: Long) {
     companion object {
         private const val DEFAULT_PX = 256
 
-        /** En algunas versiones de Android PdfRenderer falla si se usa desde varios hilos a la vez. */
-        private val renderLock = Mutex()
-
         /** Tamaño en píxeles que conserva la proporción de la página y cabe en maxWidth × maxHeight. */
         internal fun fitInside(pageWidth: Int, pageHeight: Int, maxWidth: Int, maxHeight: Int): Pair<Int, Int> {
             val scale = min(maxWidth.toFloat() / pageWidth, maxHeight.toFloat() / pageHeight)
             return max(1, (pageWidth * scale).roundToInt()) to max(1, (pageHeight * scale).roundToInt())
         }
     }
+}
+
+/** En algunas versiones de Android PdfRenderer falla si se usa desde varios hilos a la vez: un uso a la vez en toda la app. */
+internal object PdfRenderLock {
+    val mutex = Mutex()
 }

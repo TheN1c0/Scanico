@@ -5,7 +5,12 @@ import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.Context
 import android.content.Intent
-import androidx.compose.foundation.clickable
+import androidx.activity.compose.BackHandler
+import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
@@ -42,7 +47,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
@@ -72,14 +76,25 @@ import com.bravobytes.scanico.data.DocumentSummary
 import com.bravobytes.scanico.data.SaveProgress
 import com.bravobytes.scanico.data.scanner.DocumentScanner
 import com.bravobytes.scanico.ui.components.NameDialog
+import com.bravobytes.scanico.ui.navigation.EditorRoute
+import com.bravobytes.scanico.ui.components.SavingProgress
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
+/**
+ * Lista de documentos. [onOpenEditor] abre la pantalla de hojas (unir, importar, editar);
+ * [externalMessage] es un mensaje que dejó esa pantalla al cerrarse.
+ */
 @Composable
-fun DocumentsScreen(viewModel: DocumentsViewModel = viewModel(factory = DocumentsViewModel.Factory)) {
+fun DocumentsScreen(
+    onOpenEditor: (EditorRoute) -> Unit,
+    externalMessage: Int?,
+    onExternalMessageShown: () -> Unit,
+    viewModel: DocumentsViewModel = viewModel(factory = DocumentsViewModel.Factory),
+) {
     val documents by viewModel.documents.collectAsState()
     val results by viewModel.results.collectAsState()
     val query by viewModel.query.collectAsState()
@@ -99,12 +114,28 @@ fun DocumentsScreen(viewModel: DocumentsViewModel = viewModel(factory = Document
         }
     }
 
+    val importLauncher = rememberLauncherForActivityResult(OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) onOpenEditor(EditorRoute(pdfUris = uris.map { it.toString() }))
+    }
+
+    fun importPdf() = importLauncher.launch(arrayOf(PDF))
+
     fun startScan() {
         if (activity == null) return
         DocumentScanner.client.getStartScanIntent(activity)
             .addOnSuccessListener { scanLauncher.launch(IntentSenderRequest.Builder(it).build()) }
             .addOnFailureListener { viewModel.onError(R.string.error_scanner_unavailable) }
     }
+
+    externalMessage?.let { message ->
+        LaunchedEffect(message) {
+            viewModel.onError(message)
+            onExternalMessageShown()
+        }
+    }
+
+    // Con documentos seleccionados, "atrás" solo quita la selección.
+    BackHandler(enabled = state.selected.isNotEmpty(), onBack = viewModel::clearSelection)
 
     state.message?.let { message ->
         LaunchedEffect(message) {
@@ -161,29 +192,49 @@ fun DocumentsScreen(viewModel: DocumentsViewModel = viewModel(factory = Document
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             // Con la lista vacía el botón está en el centro de la pantalla.
-            if (state.saving == null && !isEmpty) {
+            if (state.saving == null && !isEmpty && state.selected.isEmpty()) {
                 ExtendedFloatingActionButton(onClick = ::startScan) { Text(stringResource(R.string.scan)) }
             }
         },
     ) { padding ->
         Column(Modifier.fillMaxSize().padding(padding)) {
-            Text(
-                stringResource(R.string.documents_title),
-                style = MaterialTheme.typography.headlineSmall,
-                modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-            )
+            if (state.selected.isEmpty()) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.documents_title),
+                        style = MaterialTheme.typography.headlineSmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (!isEmpty) TextButton(onClick = ::importPdf) { Text(stringResource(R.string.import_pdf)) }
+                }
+            } else {
+                SelectionBar(
+                    count = state.selected.size,
+                    onCancel = viewModel::clearSelection,
+                    onMerge = {
+                        onOpenEditor(EditorRoute(documentIds = state.selected))
+                        viewModel.clearSelection()
+                    },
+                )
+            }
             state.saving?.let { SavingProgress(it) }
             val found = results
             when {
                 list == null || found == null -> Unit // cargando: un instante, sin parpadeo
-                list.isEmpty() -> EmptyState(canScan = state.saving == null, onScan = ::startScan)
+                list.isEmpty() -> EmptyState(canScan = state.saving == null, onScan = ::startScan, onImport = ::importPdf)
                 else -> {
                     SearchField(query = query, onQueryChange = viewModel::search)
                     if (found.isEmpty()) NoResults(query) else DocumentList(
                         documents = found,
-                    onOpen = viewModel::open,
-                    onShare = viewModel::share,
-                    onRename = viewModel::askRename,
+                        selected = state.selected,
+                        onOpen = { doc -> if (state.selected.isEmpty()) viewModel.open(doc) else viewModel.toggleSelection(doc.id) },
+                        onSelect = { doc -> viewModel.toggleSelection(doc.id) },
+                        onShare = viewModel::share,
+                        onEditPages = { doc -> onOpenEditor(EditorRoute(documentIds = listOf(doc.id), replace = true)) },
+                        onRename = viewModel::askRename,
                         onDelete = viewModel::askDelete,
                     )
                 }
@@ -192,27 +243,23 @@ fun DocumentsScreen(viewModel: DocumentsViewModel = viewModel(factory = Document
     }
 }
 
+/** Reemplaza al título mientras hay documentos seleccionados. Unir pide al menos dos. */
 @Composable
-private fun SavingProgress(progress: SaveProgress) {
-    when (progress) {
-        is SaveProgress.Recognizing -> {
-            // Avanza mientras se lee cada página; el último tramo es armar el PDF.
-            LinearProgressIndicator(
-                progress = { (progress.page - 1f) / progress.pageCount },
-                modifier = Modifier.fillMaxWidth(),
-            )
-            ProgressText(stringResource(R.string.recognizing_page, progress.page, progress.pageCount))
+private fun SelectionBar(count: Int, onCancel: () -> Unit, onMerge: () -> Unit) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
+    ) {
+        IconButton(onClick = onCancel) {
+            Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.cancel))
         }
-        SaveProgress.Writing -> {
-            LinearProgressIndicator(Modifier.fillMaxWidth())
-            ProgressText(stringResource(R.string.saving))
-        }
+        Text(
+            pluralStringResource(R.plurals.selected_count, count, count),
+            style = MaterialTheme.typography.titleLarge,
+            modifier = Modifier.weight(1f),
+        )
+        Button(onClick = onMerge, enabled = count >= 2) { Text(stringResource(R.string.merge)) }
     }
-}
-
-@Composable
-private fun ProgressText(text: String) {
-    Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
 }
 
 @Composable
@@ -248,7 +295,7 @@ private fun NoResults(query: String) {
 }
 
 @Composable
-private fun EmptyState(canScan: Boolean, onScan: () -> Unit) {
+private fun EmptyState(canScan: Boolean, onScan: () -> Unit, onImport: () -> Unit) {
     Column(
         Modifier.fillMaxSize().padding(32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
@@ -263,6 +310,9 @@ private fun EmptyState(canScan: Boolean, onScan: () -> Unit) {
         )
         Button(onClick = onScan, enabled = canScan, modifier = Modifier.padding(top = 8.dp)) {
             Text(stringResource(R.string.scan))
+        }
+        OutlinedButton(onClick = onImport, enabled = canScan) {
+            Text(stringResource(R.string.import_pdf))
         }
     }
 }
@@ -289,8 +339,11 @@ private const val PDF = "application/pdf"
 @Composable
 private fun DocumentList(
     documents: List<DocumentSummary>,
+    selected: List<String>,
     onOpen: (DocumentSummary) -> Unit,
+    onSelect: (DocumentSummary) -> Unit,
     onShare: (DocumentSummary) -> Unit,
+    onEditPages: (DocumentSummary) -> Unit,
     onRename: (DocumentSummary) -> Unit,
     onDelete: (DocumentSummary) -> Unit,
 ) {
@@ -306,13 +359,23 @@ private fun DocumentList(
                     Text("$date · ${pluralStringResource(R.plurals.page_count, doc.pageCount, doc.pageCount)}")
                 },
                 trailingContent = {
-                    ActionsMenu(
-                        onShare = { onShare(doc) },
-                        onRename = { onRename(doc) },
-                        onDelete = { onDelete(doc) },
-                    )
+                    // Mientras se selecciona, el menú no aparece: tocar solo marca o desmarca.
+                    if (selected.isEmpty()) {
+                        ActionsMenu(
+                            onShare = { onShare(doc) },
+                            onEditPages = { onEditPages(doc) },
+                            onRename = { onRename(doc) },
+                            onDelete = { onDelete(doc) },
+                        )
+                    }
                 },
-                modifier = Modifier.clickable { onOpen(doc) },
+                colors = if (doc.id in selected) {
+                    ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+                } else {
+                    ListItemDefaults.colors()
+                },
+                // Mantener presionado selecciona, para unir varios documentos.
+                modifier = Modifier.combinedClickable(onClick = { onOpen(doc) }, onLongClick = { onSelect(doc) }),
             )
             HorizontalDivider(Modifier.padding(start = 88.dp))
         }
@@ -320,7 +383,7 @@ private fun DocumentList(
 }
 
 @Composable
-private fun ActionsMenu(onShare: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
+private fun ActionsMenu(onShare: () -> Unit, onEditPages: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }) {
@@ -328,6 +391,7 @@ private fun ActionsMenu(onShare: () -> Unit, onRename: () -> Unit, onDelete: () 
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(text = { Text(stringResource(R.string.share)) }, onClick = { expanded = false; onShare() })
+            DropdownMenuItem(text = { Text(stringResource(R.string.edit_pages)) }, onClick = { expanded = false; onEditPages() })
             DropdownMenuItem(text = { Text(stringResource(R.string.rename)) }, onClick = { expanded = false; onRename() })
             DropdownMenuItem(text = { Text(stringResource(R.string.delete)) }, onClick = { expanded = false; onDelete() })
         }

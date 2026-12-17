@@ -7,8 +7,11 @@ import java.io.OutputStream
 import java.nio.charset.Charset
 import java.util.Locale
 
-/** Una página: su imagen JPEG (se lee al escribirla) y, si hubo OCR, su texto. */
-class PdfPage(val jpeg: () -> ByteArray, val text: PageText? = null)
+/**
+ * Una página: su imagen JPEG (se lee al escribirla) y su texto, que puede venir del OCR ([text])
+ * o copiado tal cual de otro PDF de scanico ([textLayer], ya en puntos de la página).
+ */
+class PdfPage(val jpeg: () -> ByteArray, val text: PageText? = null, val textLayer: String? = null)
 
 /**
  * Arma un PDF con una página por JPEG. Cada JPEG se incrusta tal cual (filtro DCTDecode),
@@ -54,7 +57,8 @@ object PdfBuilder {
             val height = PAGE_WIDTH * info.height / info.width
             val w = num(width)
             val h = num(height)
-            val font = if (page.text != null) " /Font << /F0 $FONT_OBJ 0 R >>" else ""
+            val layer = page.text?.let { textLayer(it, width, height) } ?: page.textLayer
+            val font = if (layer != null) " /Font << /F0 $FONT_OBJ 0 R >>" else ""
 
             begin(obj)
             out.ascii(
@@ -71,7 +75,7 @@ object PdfBuilder {
             out.ascii("\nendstream\nendobj\n")
 
             var content = "q $w 0 0 $h 0 0 cm /Im0 Do Q"
-            if (page.text != null) content += "\n" + textLayer(page.text, width, height)
+            if (layer != null) content += "\n" + layer
             begin(obj + 2)
             out.ascii("<< /Length ${content.length} >>\nstream\n$content\nendstream\nendobj\n")
         }
@@ -102,7 +106,7 @@ object PdfBuilder {
      * imagen, así la selección del visor coincide con lo que se ve. ASCII puro: lo demás va en octal.
      */
     internal fun textLayer(text: PageText, width: Float, height: Float): String {
-        if (text.imageWidth <= 0) return ""
+        if (text.imageWidth <= 0) return "BT 3 Tr\nET"
         val scale = width / text.imageWidth
         val sb = StringBuilder("BT 3 Tr")
         for (line in text.lines) {
@@ -122,6 +126,47 @@ object PdfBuilder {
             }
         }
         return sb.append("\nET").toString()
+    }
+
+    /**
+     * Texto plano de una capa escrita por [textLayer]: cada "Tf" empieza un renglón y cada "Tj" es una
+     * palabra. Sirve para buscar en hojas copiadas de otro PDF de scanico sin repetir el OCR.
+     */
+    fun layerText(layer: String): String {
+        val lines = mutableListOf<MutableList<String>>()
+        for (op in layer.lineSequence()) {
+            when {
+                op.endsWith(" Tf") -> lines += mutableListOf<String>()
+                op.endsWith(") Tj") -> {
+                    val start = op.indexOf(" Tm (")
+                    if (start >= 0) lines.lastOrNull()?.add(decodeLiteral(op.substring(start + 5, op.length - 4)).trimEnd())
+                }
+            }
+        }
+        return lines.filter { it.isNotEmpty() }.joinToString("\n") { it.joinToString(" ") }
+    }
+
+    /** Deshace los escapes de [appendPdfByte] y vuelve de WinAnsi a texto. */
+    private fun decodeLiteral(literal: String): String {
+        val out = ByteArrayOutputStream()
+        var i = 0
+        while (i < literal.length) {
+            val c = literal[i]
+            if (c == '\\' && i + 1 < literal.length) {
+                val octal = literal.substring(i + 1, minOf(i + 4, literal.length))
+                if (octal.length == 3 && octal.all { it in '0'..'7' }) {
+                    out.write(octal.toInt(8))
+                    i += 4
+                } else {
+                    out.write(literal[i + 1].code)
+                    i += 2
+                }
+            } else {
+                out.write(c.code)
+                i++
+            }
+        }
+        return String(out.toByteArray(), winAnsi)
     }
 
     private val winAnsi = Charset.forName("windows-1252")
