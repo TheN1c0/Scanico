@@ -85,12 +85,14 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 /**
- * Lista de documentos. [onOpenEditor] abre la pantalla de hojas (unir, importar, editar);
+ * Lista de documentos. [onOpenEditor] abre la pantalla de hojas (unir, editar) desde un toque;
+ * [onImport] la abre con los PDF elegidos en el selector de archivos.
  * [externalMessage] es un mensaje que dejó esa pantalla al cerrarse.
  */
 @Composable
 fun DocumentsScreen(
     onOpenEditor: (EditorRoute) -> Unit,
+    onImport: (EditorRoute) -> Unit,
     externalMessage: Int?,
     onExternalMessageShown: () -> Unit,
     viewModel: DocumentsViewModel = viewModel(factory = DocumentsViewModel.Factory),
@@ -115,7 +117,7 @@ fun DocumentsScreen(
     }
 
     val importLauncher = rememberLauncherForActivityResult(OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) onOpenEditor(EditorRoute(pdfUris = uris.map { it.toString() }))
+        if (uris.isNotEmpty()) onImport(EditorRoute(pdfUris = uris.map { it.toString() }))
     }
 
     fun importPdf() = importLauncher.launch(arrayOf(PDF))

@@ -2,6 +2,9 @@ package com.bravobytes.scanico.ui.editor
 
 import android.app.Activity
 import androidx.activity.compose.BackHandler
+import kotlinx.coroutines.flow.first
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.Lifecycle
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
@@ -91,7 +94,15 @@ fun EditorScreen(
     // Mientras guarda, "atrás" no hace nada: cerrar cancelaría el guardado.
     BackHandler(enabled = busy) {}
 
-    state.closed?.let { closed -> LaunchedEffect(closed) { onClose(closed.message) } }
+    // Cerrar solo con la pantalla activa: si el guardado termina con la app en segundo plano,
+    // se espera a que vuelva (antes el cierre se descartaba y el editor quedaba abierto).
+    val lifecycle = LocalLifecycleOwner.current.lifecycle
+    state.closed?.let { closed ->
+        LaunchedEffect(closed) {
+            lifecycle.currentStateFlow.first { it == Lifecycle.State.RESUMED }
+            onClose(closed.message)
+        }
+    }
 
     state.message?.let { message ->
         LaunchedEffect(message) {

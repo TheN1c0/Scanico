@@ -37,6 +37,9 @@ fun ScanicoNavHost() {
             val message by entry.savedStateHandle.getStateFlow<Int?>(RESULT_MESSAGE, null).collectAsState()
             DocumentsScreen(
                 onOpenEditor = { if (entry.isResumed()) nav.navigate(it) },
+                // El resultado del selector llega cuando la pantalla aún no está RESUMED (solo
+                // STARTED), y llega una sola vez: no hay doble toque que evitar.
+                onImport = { nav.navigate(it) },
                 externalMessage = message,
                 onExternalMessageShown = { entry.savedStateHandle[RESULT_MESSAGE] = null },
             )
