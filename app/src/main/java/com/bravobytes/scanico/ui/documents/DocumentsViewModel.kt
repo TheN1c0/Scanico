@@ -11,12 +11,17 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.bravobytes.scanico.R
 import com.bravobytes.scanico.ScanicoApp
 import com.bravobytes.scanico.data.DocumentRepository
+import com.bravobytes.scanico.data.DocumentSearch
 import com.bravobytes.scanico.data.DocumentSummary
+import com.bravobytes.scanico.data.SaveProgress
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -26,7 +31,8 @@ import java.io.FileNotFoundException
 data class DocumentsUiState(
     /** Páginas escaneadas que esperan nombre. Mientras no esté vacía se muestra el diálogo. */
     val pendingPages: List<Uri> = emptyList(),
-    val saving: Boolean = false,
+    /** Avance del guardado en curso; null si no se está guardando. */
+    val saving: SaveProgress? = null,
     @StringRes val message: Int? = null,
     /** Documento con el diálogo de renombrar abierto. */
     val renaming: DocumentSummary? = null,
@@ -39,9 +45,20 @@ data class DocumentsUiState(
 data class FileAction(val file: File, val share: Boolean)
 
 class DocumentsViewModel(private val repository: DocumentRepository) : ViewModel() {
-    /** null mientras carga la primera vez, para no mostrar el estado vacío por un instante. */
+    /** Todos los documentos. null mientras carga la primera vez, para no mostrar el estado vacío por un instante. */
     val documents: StateFlow<List<DocumentSummary>?> =
         repository.documents.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val _query = MutableStateFlow("")
+    val query: StateFlow<String> = _query.asStateFlow()
+
+    /** Los documentos que coinciden con la búsqueda (todos si no se busca nada). */
+    val results: StateFlow<List<DocumentSummary>?> =
+        combine(documents, _query) { docs, query -> docs?.let { DocumentSearch.filter(it, query) } }
+            .flowOn(Dispatchers.Default)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun search(query: String) = _query.update { query }
 
     private val _state = MutableStateFlow(DocumentsUiState())
     val state: StateFlow<DocumentsUiState> = _state.asStateFlow()
@@ -58,17 +75,18 @@ class DocumentsViewModel(private val repository: DocumentRepository) : ViewModel
 
     fun save(name: String) {
         val pages = _state.value.pendingPages
-        _state.update { it.copy(pendingPages = emptyList(), saving = true) }
+        _state.update { it.copy(pendingPages = emptyList(), saving = SaveProgress.Writing) }
         viewModelScope.launch {
             try {
-                repository.saveScan(name, pages)
-                _state.update { it.copy(saving = false, message = R.string.saved) }
+                val withText = repository.saveScan(name, pages) { progress -> _state.update { it.copy(saving = progress) } }
+                val message = if (withText) R.string.saved else R.string.saved_without_text
+                _state.update { it.copy(saving = null, message = message) }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.e(TAG, "No se pudo guardar", e)
                 // Las páginas vuelven a quedar pendientes para reintentar sin escanear de nuevo.
-                _state.update { it.copy(pendingPages = pages, saving = false, message = R.string.error_save_failed) }
+                _state.update { it.copy(pendingPages = pages, saving = null, message = R.string.error_save_failed) }
             }
         }
     }

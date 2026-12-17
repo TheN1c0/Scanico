@@ -1,22 +1,33 @@
 package com.bravobytes.scanico.data.pdf
 
+import com.bravobytes.scanico.data.ocr.PageText
+import java.io.ByteArrayOutputStream
 import java.io.FilterOutputStream
 import java.io.OutputStream
+import java.nio.charset.Charset
 import java.util.Locale
+
+/** Una página: su imagen JPEG (se lee al escribirla) y, si hubo OCR, su texto. */
+class PdfPage(val jpeg: () -> ByteArray, val text: PageText? = null)
 
 /**
  * Arma un PDF con una página por JPEG. Cada JPEG se incrusta tal cual (filtro DCTDecode),
  * sin recomprimir: el PDF pesa casi lo mismo que las imágenes.
+ *
+ * Si la página trae texto, encima de la imagen va una capa de texto invisible (modo de dibujo 3),
+ * cada palabra en su lugar: los visores de PDF la usan para buscar, seleccionar y copiar.
  */
 object PdfBuilder {
     /** Ancho A4 en puntos; el alto sigue la proporción de la imagen. */
     private const val PAGE_WIDTH = 595f
 
+    private const val FONT_OBJ = 3
+
     /** [pages] se leen de a una para no tener todas las imágenes en memoria a la vez. */
-    fun write(pages: List<() -> ByteArray>, output: OutputStream) {
+    fun write(pages: List<PdfPage>, output: OutputStream) {
         require(pages.isNotEmpty()) { "El documento no tiene páginas" }
         val out = CountingStream(output)
-        val offsets = LongArray(2 + pages.size * 3) // posición de cada objeto, para la tabla xref
+        val offsets = LongArray(FONT_OBJ + pages.size * 3) // posición de cada objeto, para la tabla xref
         fun begin(obj: Int) { offsets[obj - 1] = out.count; out.ascii("$obj 0 obj\n") }
 
         out.ascii("%PDF-1.4\n")
@@ -27,28 +38,31 @@ object PdfBuilder {
         begin(2)
         val kids = pages.indices.joinToString(" ") { "${pageObj(it)} 0 R" }
         out.ascii("<< /Type /Pages /Kids [$kids] /Count ${pages.size} >>\nendobj\n")
+        begin(FONT_OBJ)
+        out.ascii("$FONT_DICT\nendobj\n")
 
-        pages.forEachIndexed { i, read ->
-            val jpeg = read()
+        pages.forEachIndexed { i, page ->
+            val jpeg = page.jpeg()
             val info = readJpegInfo(jpeg)
             val colorSpace = when (info.components) {
                 1 -> "/DeviceGray"
                 3 -> "/DeviceRGB"
                 else -> throw IllegalArgumentException("JPEG con ${info.components} canales no soportado")
             }
-            val page = pageObj(i)
+            val obj = pageObj(i)
             val width = PAGE_WIDTH
             val height = PAGE_WIDTH * info.height / info.width
             val w = num(width)
             val h = num(height)
+            val font = if (page.text != null) " /Font << /F0 $FONT_OBJ 0 R >>" else ""
 
-            begin(page)
+            begin(obj)
             out.ascii(
                 "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 $w $h] " +
-                    "/Resources << /XObject << /Im0 ${page + 1} 0 R >> >> /Contents ${page + 2} 0 R >>\nendobj\n",
+                    "/Resources << /XObject << /Im0 ${obj + 1} 0 R >>$font >> /Contents ${obj + 2} 0 R >>\nendobj\n",
             )
 
-            begin(page + 1)
+            begin(obj + 1)
             out.ascii(
                 "<< /Type /XObject /Subtype /Image /Width ${info.width} /Height ${info.height} " +
                     "/ColorSpace $colorSpace /BitsPerComponent 8 /Filter /DCTDecode /Length ${jpeg.size} >>\nstream\n",
@@ -56,8 +70,9 @@ object PdfBuilder {
             out.write(jpeg)
             out.ascii("\nendstream\nendobj\n")
 
-            val content = "q $w 0 0 $h 0 0 cm /Im0 Do Q"
-            begin(page + 2)
+            var content = "q $w 0 0 $h 0 0 cm /Im0 Do Q"
+            if (page.text != null) content += "\n" + textLayer(page.text, width, height)
+            begin(obj + 2)
             out.ascii("<< /Length ${content.length} >>\nstream\n$content\nendstream\nendobj\n")
         }
 
@@ -68,7 +83,69 @@ object PdfBuilder {
         out.flush()
     }
 
-    private fun pageObj(index: Int) = 3 + index * 3
+    /**
+     * Fuente estándar Helvetica (todos los visores la traen, no se incrusta) con la codificación
+     * WinAnsi, que cubre el español: á é í ó ú ñ ü ¿ ¡ « » “ ” —. Todos los caracteres miden lo mismo
+     * (medio cuerpo) para poder calcular cuánto estirar cada palabra.
+     */
+    private val FONT_DICT = "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding " +
+        "/FirstChar 32 /LastChar 255 /Widths [${List(224) { "500" }.joinToString(" ")}] >>"
+
+    private const val GLYPH_WIDTH = 0.5f
+
+    /** Parte del alto del renglón que queda bajo la línea base (la cola de la "g", la "p"...). */
+    private const val DESCENT = 0.2f
+
+    /**
+     * Capa de texto invisible de una página de [width] x [height] puntos. Cada renglón usa su alto
+     * como tamaño de letra y cada palabra se estira a lo ancho (Tz) hasta cubrir la palabra en la
+     * imagen, así la selección del visor coincide con lo que se ve. ASCII puro: lo demás va en octal.
+     */
+    internal fun textLayer(text: PageText, width: Float, height: Float): String {
+        if (text.imageWidth <= 0) return ""
+        val scale = width / text.imageWidth
+        val sb = StringBuilder("BT 3 Tr")
+        for (line in text.lines) {
+            val size = (line.bottom - line.top) * scale
+            if (size <= 0f) continue
+            val baseline = height - line.bottom * scale + size * DESCENT
+            sb.append("\n/F0 ").append(num(size)).append(" Tf")
+            for (word in line.words) {
+                val bytes = encodeWinAnsi(word.text)
+                val wordWidth = (word.right - word.left) * scale
+                if (bytes.isEmpty() || wordWidth <= 0f) continue
+                val stretch = 100f * wordWidth / (bytes.size * GLYPH_WIDTH * size)
+                sb.append("\n").append(num(stretch)).append(" Tz 1 0 0 1 ")
+                    .append(num(word.left * scale)).append(' ').append(num(baseline)).append(" Tm (")
+                for (b in bytes) appendPdfByte(sb, b.toInt() and 0xFF)
+                sb.append(" ) Tj") // el espacio separa palabras al copiar
+            }
+        }
+        return sb.append("\nET").toString()
+    }
+
+    private val winAnsi = Charset.forName("windows-1252")
+
+    /** Caracteres que WinAnsi no tiene (u otros alfabetos) se omiten. */
+    internal fun encodeWinAnsi(text: String): ByteArray {
+        val encoder = winAnsi.newEncoder()
+        val out = ByteArrayOutputStream()
+        for (ch in text) {
+            if (ch < ' ' || ch in '\u007F'..'\u009F' || !encoder.canEncode(ch)) continue
+            out.write(ch.toString().toByteArray(winAnsi))
+        }
+        return out.toByteArray()
+    }
+
+    private fun appendPdfByte(sb: StringBuilder, b: Int) {
+        when {
+            b == '('.code || b == ')'.code || b == '\\'.code -> sb.append('\\').append(b.toChar())
+            b < 32 || b > 126 -> sb.append('\\').append(Integer.toOctalString(b).padStart(3, '0'))
+            else -> sb.append(b.toChar())
+        }
+    }
+
+    private fun pageObj(index: Int) = FONT_OBJ + 1 + index * 3
 
     private fun num(value: Float) = String.format(Locale.US, "%.2f", value)
 

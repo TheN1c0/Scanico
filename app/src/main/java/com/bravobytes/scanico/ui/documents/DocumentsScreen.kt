@@ -6,6 +6,11 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -64,6 +69,7 @@ import coil3.compose.AsyncImage
 import com.bravobytes.scanico.R
 import com.bravobytes.scanico.data.DocumentNames
 import com.bravobytes.scanico.data.DocumentSummary
+import com.bravobytes.scanico.data.SaveProgress
 import com.bravobytes.scanico.data.scanner.DocumentScanner
 import com.bravobytes.scanico.ui.components.NameDialog
 import java.time.Instant
@@ -75,6 +81,8 @@ import java.time.format.FormatStyle
 @Composable
 fun DocumentsScreen(viewModel: DocumentsViewModel = viewModel(factory = DocumentsViewModel.Factory)) {
     val documents by viewModel.documents.collectAsState()
+    val results by viewModel.results.collectAsState()
+    val query by viewModel.query.collectAsState()
     val state by viewModel.state.collectAsState()
     val activity = LocalActivity.current
     val context = LocalContext.current
@@ -153,7 +161,7 @@ fun DocumentsScreen(viewModel: DocumentsViewModel = viewModel(factory = Document
         snackbarHost = { SnackbarHost(snackbar) },
         floatingActionButton = {
             // Con la lista vacía el botón está en el centro de la pantalla.
-            if (!state.saving && !isEmpty) {
+            if (state.saving == null && !isEmpty) {
                 ExtendedFloatingActionButton(onClick = ::startScan) { Text(stringResource(R.string.scan)) }
             }
         },
@@ -164,27 +172,79 @@ fun DocumentsScreen(viewModel: DocumentsViewModel = viewModel(factory = Document
                 style = MaterialTheme.typography.headlineSmall,
                 modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
             )
-            if (state.saving) {
-                LinearProgressIndicator(Modifier.fillMaxWidth())
-                Text(
-                    stringResource(R.string.saving),
-                    style = MaterialTheme.typography.bodyMedium,
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-                )
-            }
+            state.saving?.let { SavingProgress(it) }
+            val found = results
             when {
-                list == null -> Unit // cargando: un instante, sin parpadeo
-                list.isEmpty() -> EmptyState(canScan = !state.saving, onScan = ::startScan)
-                else -> DocumentList(
-                    documents = list,
+                list == null || found == null -> Unit // cargando: un instante, sin parpadeo
+                list.isEmpty() -> EmptyState(canScan = state.saving == null, onScan = ::startScan)
+                else -> {
+                    SearchField(query = query, onQueryChange = viewModel::search)
+                    if (found.isEmpty()) NoResults(query) else DocumentList(
+                        documents = found,
                     onOpen = viewModel::open,
                     onShare = viewModel::share,
                     onRename = viewModel::askRename,
-                    onDelete = viewModel::askDelete,
-                )
+                        onDelete = viewModel::askDelete,
+                    )
+                }
             }
         }
     }
+}
+
+@Composable
+private fun SavingProgress(progress: SaveProgress) {
+    when (progress) {
+        is SaveProgress.Recognizing -> {
+            // Avanza mientras se lee cada página; el último tramo es armar el PDF.
+            LinearProgressIndicator(
+                progress = { (progress.page - 1f) / progress.pageCount },
+                modifier = Modifier.fillMaxWidth(),
+            )
+            ProgressText(stringResource(R.string.recognizing_page, progress.page, progress.pageCount))
+        }
+        SaveProgress.Writing -> {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            ProgressText(stringResource(R.string.saving))
+        }
+    }
+}
+
+@Composable
+private fun ProgressText(text: String) {
+    Text(text, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp))
+}
+
+@Composable
+private fun SearchField(query: String, onQueryChange: (String) -> Unit) {
+    val focus = LocalFocusManager.current
+    OutlinedTextField(
+        value = query,
+        onValueChange = onQueryChange,
+        placeholder = { Text(stringResource(R.string.search_hint)) },
+        singleLine = true,
+        trailingIcon = {
+            if (query.isNotEmpty()) {
+                IconButton(onClick = { onQueryChange(""); focus.clearFocus() }) {
+                    Icon(painterResource(R.drawable.ic_close), contentDescription = stringResource(R.string.search_clear))
+                }
+            }
+        },
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+        keyboardActions = KeyboardActions(onSearch = { focus.clearFocus() }),
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 8.dp),
+    )
+}
+
+@Composable
+private fun NoResults(query: String) {
+    Text(
+        stringResource(R.string.search_no_results, query.trim()),
+        style = MaterialTheme.typography.bodyMedium,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        textAlign = TextAlign.Center,
+        modifier = Modifier.fillMaxWidth().padding(32.dp),
+    )
 }
 
 @Composable

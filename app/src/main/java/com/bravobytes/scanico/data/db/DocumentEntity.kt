@@ -12,6 +12,8 @@ data class DocumentEntity(
     val updatedAt: Long,
     val pageCount: Int,
     val sizeBytes: Long,
+    /** El OCR terminó bien (aunque la página no tuviera texto). false: se guardó sin texto y se puede reintentar. */
     val hasText: Boolean = false,
+    /** Texto reconocido, normalizado para buscar (minúsculas, sin tildes). El texto real está en el PDF. */
     val textContent: String = "",
 )

@@ -3,6 +3,10 @@ package com.bravobytes.scanico.data
 import com.bravobytes.scanico.data.db.DocumentDao
 import com.bravobytes.scanico.data.db.DocumentEntity
 import com.bravobytes.scanico.data.files.DocumentFiles
+import com.bravobytes.scanico.data.ocr.PageText
+import com.bravobytes.scanico.data.ocr.TextLine
+import com.bravobytes.scanico.data.ocr.TextRecognizer
+import com.bravobytes.scanico.data.ocr.TextWord
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -41,7 +45,18 @@ class DocumentRepositoryTest {
     private val jpeg = listOf(0xFF, 0xD8, 0xFF, 0xC0, 0x00, 0x0B, 8, 0, 10, 0, 10, 1, 1, 0x11, 0, 0xFF, 0xD9)
         .map { it.toByte() }.toByteArray()
 
-    private fun repo(dao: DocumentDao) = DocumentRepository(dao, DocumentFiles(File(tmp.root, "files"), File(tmp.root, "cache")), readUri = { error("no usado") }, clock = { 42L })
+    private val noText = TextRecognizer { PageText(10, 10, emptyList()) }
+
+    private fun repo(dao: DocumentDao, recognizer: TextRecognizer = noText) = DocumentRepository(
+        dao,
+        DocumentFiles(File(tmp.root, "files"), File(tmp.root, "cache")),
+        readUri = { error("no usado") },
+        recognizer = recognizer,
+        clock = { 42L },
+    )
+
+    private fun pageWith(vararg lines: String) =
+        PageText(10, 10, lines.map { line -> TextLine(0f, 5f, line.split(" ").map { TextWord(it, 0f, 5f) }) })
 
     private fun docsDir() = File(tmp.root, "files/documents").listFiles().orEmpty().map { it.name }
 
@@ -137,6 +152,46 @@ class DocumentRepositoryTest {
 
         repo.rename(before.id, "Nuevo")
         assertEquals(before.copy(name = "Nuevo"), dao.rows.single())
+    }
+
+    @Test
+    fun saveStoresRecognizedTextForSearch() = runBlocking {
+        val dao = FakeDao()
+        val pages = listOf(pageWith("Boleta de LUZ", "Camión"), pageWith("Total \$12.990"))
+        var call = 0
+        val progress = mutableListOf<SaveProgress>()
+        val withText = repo(dao, recognizer = { pages[call++] }).save("Boleta", listOf({ jpeg }, { jpeg }), progress::add)
+
+        assertTrue(withText)
+        val row = dao.rows.single()
+        assertTrue(row.hasText)
+        assertEquals("boleta de luz\ncamion\n\ntotal \$12.990", row.textContent)
+        assertEquals(
+            listOf(SaveProgress.Recognizing(1, 2), SaveProgress.Recognizing(2, 2), SaveProgress.Writing),
+            progress,
+        )
+        val pdf = File(tmp.root, "files/documents/${row.id}.pdf").readText(Charsets.ISO_8859_1)
+        assertTrue(pdf.contains("(LUZ ) Tj"))
+    }
+
+    @Test
+    fun failedOcrStillSavesWithoutText() = runBlocking {
+        val dao = FakeDao()
+        val withText = repo(dao, recognizer = { error("sin modelo") }).save("Sin OCR", listOf({ jpeg }))
+
+        assertFalse(withText)
+        val row = dao.rows.single()
+        assertFalse(row.hasText)
+        assertEquals("", row.textContent)
+        assertEquals(listOf("${row.id}.pdf"), docsDir())
+    }
+
+    @Test
+    fun documentsCarrySearchableNameAndText() = runBlocking {
+        val repo = repo(FakeDao(), recognizer = { pageWith("Señor García") })
+        repo.save("Carta Ñuñoa", listOf({ jpeg }))
+
+        assertEquals("carta nunoa\nsenor garcia", repo.documents.first().single().searchText)
     }
 
     @Test

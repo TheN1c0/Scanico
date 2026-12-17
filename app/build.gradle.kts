@@ -33,6 +33,11 @@ android {
     buildFeatures {
         compose = true
     }
+
+    testOptions {
+        // android.util.Log en pruebas JVM: no hace nada en vez de fallar.
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 ksp {
@@ -49,6 +54,7 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
     implementation(libs.mlkit.document.scanner)
+    implementation(libs.mlkit.text.recognition) // OCR con el modelo latino incluido (sin internet)
     implementation(libs.coil.compose)
     testImplementation(libs.junit)
     implementation(platform(libs.androidx.compose.bom))

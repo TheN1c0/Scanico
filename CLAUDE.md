@@ -10,7 +10,7 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
 - Revisar permisos del APK: `aapt2 dump permissions` (build-tools 35.0.0). No debe aparecer `INTERNET`.
 - sdkmanager nuevo usa barra: `platforms/android-37.2`, no `platforms;android-37.2`.
 
-## Estado actual (15-12-2026)
+## Estado actual (17-12-2026)
 
 ### Hecho
 - **Etapa 0** (commit `fea7d9c`): proyecto base, package `com.bravobytes.scanico`, Version Catalog, tema M3, `AppContainer`, wrapper Gradle 9.9.4.
@@ -40,8 +40,18 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
   - Ícono ⋮ como vector propio (`ic_more_vert.xml`), sin agregar librería de íconos.
   - 18 pruebas unitarias.
 
+- **Etapa 4** (probada en el teléfono el 17-12-2026): OCR, texto invisible y búsqueda.
+  - OCR con ML Kit `text-recognition` 16.0.1 (modelo latino incluido, sin internet) en `data/ocr/`. Interfaz `TextRecognizer` para poder reemplazarlo en pruebas. Imágenes de más de 3000 px se reducen antes del OCR.
+  - Al guardar: primero el OCR de cada página ("Reconociendo texto… página N de M"), después el PDF. Si el OCR falla, se guarda igual sin texto (`hasText = false`) y se avisa.
+  - `PdfBuilder` escribe la capa invisible: modo de dibujo 3, Helvetica estándar sin incrustar, `WinAnsiEncoding` (cubre el español; lo que no cubre se omite), `/Widths` fijas de 500 y `Tz` por palabra para que la selección calce con la imagen. La fuente es el objeto 3; las páginas empiezan en el 4. Verificado con Poppler y MuPDF.
+  - `hasText = true` significa que el OCR terminó bien (aunque no hubiera texto). `textContent` se guarda normalizado (minúsculas, sin tildes); el texto real está en el PDF.
+  - Búsqueda por nombre **y** texto en un solo campo (se adelantó la de nombre de la etapa 6). Filtra en Kotlin (`DocumentSearch`), no con `LIKE`: SQLite no ignora tildes. Todas las palabras buscadas deben aparecer. Medido: 1.000 documentos de 10 hojas, ~4 ms en el PC; el límite real es la memoria (~60 MB en ese caso) → FTS cuando haga falta.
+  - Documentos guardados antes de la etapa 4 no tienen texto (solo se encuentran por nombre).
+  - `testOptions.unitTests.isReturnDefaultValues = true` para que `Log` no falle en pruebas JVM.
+  - 27 pruebas unitarias. APK debug: 58 MB (OCR nativo para 4 arquitecturas; desde Play, ~11 MB más en arm64).
+
 ### Decisiones
-- **Versiones:** AGP 9.5.3 (Kotlin integrado, sin plugin `kotlin-android`), Kotlin 2.5.0, KSP 2.3.15, Compose BOM 2026.12.00, Room 2.8.5 (la 3.x está en alfa), ML Kit Document Scanner 16.0.0, JUnit 4.13.2 (solo pruebas).
+- **Versiones:** AGP 9.5.3 (Kotlin integrado, sin plugin `kotlin-android`), Kotlin 2.5.0, KSP 2.3.15, Compose BOM 2026.12.00, Room 2.8.5 (la 3.x está en alfa), ML Kit Document Scanner 16.0.0, ML Kit Text Recognition 16.0.1 (incluido, no el de Play Services), JUnit 4.13.2 (solo pruebas).
 - **compileSdk 37.2** (lo exigen core-ktx 1.19.1 y Compose), **targetSdk 36**, minSdk 26.
 - **Sin PdfBox-Android por ahora:** última versión de enero de 2023, sin mantenimiento real. Se usa `PdfBuilder` propio.
 - **Unir PDFs:** se decide en la etapa 5, **sin duplicar las imágenes en disco**.
@@ -52,6 +62,7 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
 - Si la app se cierra durante el guardado, se cancela (sin basura, pero se pierde ese escaneo). Si pasa en la práctica: WorkManager.
 - Si Android mata el proceso con el diálogo de nombre abierto, se pierden las páginas pendientes.
 - Ícono genérico hasta la etapa 7.
+- No hay botón para reintentar el OCR de documentos con `hasText = false` (se deja para la etapa 7).
 
 ### Próximo paso
-**Etapa 4:** OCR con texto invisible, `hasText` y búsqueda por texto (decidir antes cómo escribir el texto en el PDF, ya que no usamos PdfBox).
+**Etapa 5:** unir documentos y agregar páginas, conservando la capa de texto y **sin duplicar las imágenes en disco**. Decidir antes cómo unir sin PdfBox (copiar objetos de nuestros propios PDF, o rearmar desde los JPEG + texto guardados).

@@ -9,4 +9,6 @@ data class DocumentSummary(
     val createdAt: Long,
     val pageCount: Int,
     val thumbnail: PdfThumbnail,
+    /** Nombre y texto normalizados (ver [DocumentSearch.normalize]), para buscar. */
+    val searchText: String = "",
 )
