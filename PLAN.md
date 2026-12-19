@@ -135,6 +135,15 @@ Calidad JPEG y resolución se fijan en un valor equilibrado (nitidez para OCR, p
 
 Comprimir con niveles, carpetas o etiquetas, visor propio, girar o quitar hojas, conservar PDF digitales sin convertirlos a imagen, papelera, bloqueo con huella, cifrado, OCR de otros alfabetos o de escritura a mano, idioma inglés, iOS.
 
+## Después de la 1.0
+
+Pedido el 19-12-2026, en este orden. Cada punto se diseña antes de empezarlo.
+
+1. **Visor de PDF propio:** ver los documentos dentro de la app, con zoom.
+2. **Imagen a PDF:** elegir fotos del teléfono y armar un documento (reutiliza `PdfBuilder` y el OCR).
+3. **PDF a imagen:** guardar las hojas como imágenes (reutiliza `PdfRasterizer`).
+4. **PDF a Word:** lo más difícil. Con el texto del OCR se puede entregar texto editable, pero no una copia exacta del diseño (tablas, columnas, tipos de letra).
+
 ## Privacidad y respaldo
 
 - Todo el procesamiento, incluido el OCR, ocurre en el dispositivo. La app no declara el permiso `INTERNET`; se revisa el manifest final para confirmarlo.

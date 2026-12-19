@@ -10,7 +10,7 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
 - Revisar permisos del APK: `aapt2 dump permissions` (build-tools 35.0.0). No debe aparecer `INTERNET`.
 - sdkmanager nuevo usa barra: `platforms/android-37.2`, no `platforms;android-37.2`.
 
-## Estado actual (19-12-2026, etapa 7 en curso)
+## Estado actual (19-12-2026, etapa 7 cerrada)
 
 ### Hecho
 - **Etapa 0** (commit `fea7d9c`): proyecto base, package `com.bravobytes.scanico`, Version Catalog, tema M3, `AppContainer`, wrapper Gradle 9.9.4.
@@ -67,13 +67,14 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
   - Si la copia falla, se borra el archivo creado. El id que se exporta queda en `SavedStateHandle` mientras el selector está abierto.
   - 41 pruebas unitarias.
 
-- **Etapa 7, primera parte** (probada en el teléfono el 19-12-2026):
+- **Etapa 7** (cerrada; probada en el teléfono el 19-12-2026):
   - Reintentar el OCR: "Reconocer texto" en el menú ⋮, solo si `hasText = false` (la lista muestra "Falta reconocer texto"). `recognizeText` = `replacePages` con las mismas hojas: las que tienen capa se copian y el OCR corre solo en las demás. Sirve también para documentos anteriores a la etapa 4.
   - Errores: sin espacio (`isNoSpace`, busca `ENOSPC` en las causas), destino de exportación, sin app de archivos, permiso caducado al importar (antes decía "contraseña"), falta de memoria en el OCR (se guarda sin texto).
   - Si falla guardar un escaneo, el diálogo de nombre muestra el error y permite descartarlo (antes no se podía salir).
   - Las hojas sin nombre se guardan en `SavedStateHandle`: el diálogo vuelve si Android cierra la app.
   - Mientras se guarda, el menú ⋮ y "Unir" quedan desactivados.
   - Ícono adaptativo propio (con versión monocroma).
+  - Calidad de imagen: se queda el filtro del escáner de ML Kit, sin filtros propios (decisión del 19-12-2026).
   - 45 pruebas unitarias.
 
 ### Decisiones
@@ -90,4 +91,6 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
 - Si Android mata el proceso en el editor, al volver se reimportan los PDF de la ruta (el permiso del Uri puede haber caducado → mensaje de error); las hojas agregadas dentro del editor se pierden.
 
 ### Próximo paso
-**Etapa 7, lo que falta:** calidad de imagen con hojas reales; documento de 20 páginas (tiempo y memoria); probar en el teléfono de ella.
+**Etapa 8:** publicación (ver `PLAN.md`). Antes de publicar, confirmar lo que no quedó registrado en la etapa 7: documento de 20 páginas (tiempo y memoria) y prueba en el teléfono de ella.
+
+Ideas para después de la 1.0 (visor, imágenes ↔ PDF, Word): `PLAN.md`, sección "Después de la 1.0".
