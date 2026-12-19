@@ -286,6 +286,55 @@ class DocumentRepositoryTest {
     }
 
     @Test
+    fun recognizeTextRetriesOnlyThePagesWithoutText() = runBlocking {
+        val dao = FakeDao()
+        var calls = 0
+        repo(dao, recognizer = { if (++calls == 2) error("falló") else pageWith("primera") })
+            .save("Doc", listOf({ jpeg }, { jpeg }))
+        val before = dao.rows.single()
+        assertFalse(before.hasText)
+
+        val retry = CountingRecognizer()
+        assertTrue(repo(dao, recognizer = retry).recognizeText(before.id))
+
+        assertEquals(1, retry.calls)
+        val after = dao.rows.single()
+        assertTrue(after.hasText)
+        assertEquals("primera\n\nhoja 1", after.textContent)
+        assertEquals(before.id, after.id)
+        assertEquals(listOf("${before.id}.pdf"), docsDir())
+    }
+
+    @Test
+    fun outOfMemoryInOcrStillSaves() = runBlocking {
+        val dao = FakeDao()
+        assertFalse(repo(dao, recognizer = { throw OutOfMemoryError() }).save("Grande", listOf({ jpeg })))
+        assertFalse(dao.rows.single().hasText)
+    }
+
+    @Test
+    fun expiredPermissionIsNotReportedAsPassword() = runBlocking {
+        try {
+            repo(FakeDao()).importPdf("a.pdf") { throw SecurityException("permiso caducado") }
+            fail("debía fallar")
+        } catch (_: java.io.IOException) {
+        }
+    }
+
+    @Test
+    fun missingExportTargetIsNotReportedAsMissingDocument() = runBlocking {
+        val dao = FakeDao()
+        val repo = repo(dao)
+        repo.save("Boleta", listOf({ jpeg }))
+        try {
+            repo.export(dao.rows.single().id, write = { throw FileNotFoundException("destino") }, discard = {})
+            fail("debía fallar")
+        } catch (e: java.io.IOException) {
+            assertFalse(e is FileNotFoundException)
+        }
+    }
+
+    @Test
     fun replacePagesReordersAndKeepsIdentity() = runBlocking {
         val dao = FakeDao()
         var now = 42L

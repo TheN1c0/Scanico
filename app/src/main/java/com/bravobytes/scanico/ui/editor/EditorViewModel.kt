@@ -17,6 +17,7 @@ import com.bravobytes.scanico.data.ImportedPdf
 import com.bravobytes.scanico.data.PageSource
 import com.bravobytes.scanico.data.SaveProgress
 import com.bravobytes.scanico.data.pdf.PdfThumbnail
+import com.bravobytes.scanico.ui.components.isNoSpace
 import com.bravobytes.scanico.ui.navigation.EditorRoute
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -117,7 +118,7 @@ class EditorViewModel(private val route: EditorRoute, private val repository: Do
             null
         } catch (e: Exception) {
             Log.e(TAG, "No se pudo abrir el PDF", e)
-            onError(R.string.error_pdf_unreadable)
+            onError(if (e.isNoSpace()) R.string.error_no_space else R.string.error_pdf_unreadable)
             null
         }
     }
@@ -173,10 +174,10 @@ class EditorViewModel(private val route: EditorRoute, private val repository: Do
                 throw e
             } catch (e: FileNotFoundException) {
                 Log.e(TAG, "Falta un archivo", e)
-                _state.update { it.copy(saving = null, message = R.string.error_file_missing) }
+                _state.update { it.copy(saving = null, message = if (e.isNoSpace()) R.string.error_no_space else R.string.error_file_missing) }
             } catch (e: Exception) {
                 Log.e(TAG, "No se pudo guardar", e)
-                _state.update { it.copy(saving = null, message = R.string.error_save_failed) }
+                _state.update { it.copy(saving = null, message = if (e.isNoSpace()) R.string.error_no_space else R.string.error_save_failed) }
             }
         }
     }

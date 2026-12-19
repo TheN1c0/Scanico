@@ -17,6 +17,7 @@ import com.bravobytes.scanico.data.DocumentRepository
 import com.bravobytes.scanico.data.DocumentSearch
 import com.bravobytes.scanico.data.DocumentSummary
 import com.bravobytes.scanico.data.SaveProgress
+import com.bravobytes.scanico.ui.components.isNoSpace
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -34,6 +35,10 @@ import java.io.FileNotFoundException
 data class DocumentsUiState(
     /** Páginas escaneadas que esperan nombre. Mientras no esté vacía se muestra el diálogo. */
     val pendingPages: List<Uri> = emptyList(),
+    /** Por qué falló el guardado de [pendingPages]; se muestra en el diálogo, que permite descartarlas. */
+    @StringRes val saveError: Int? = null,
+    /** Nombre que se había escrito antes de que fallara el guardado. */
+    val pendingName: String? = null,
     /** Avance del guardado en curso; null si no se está guardando. */
     val saving: SaveProgress? = null,
     @StringRes val message: Int? = null,
@@ -74,14 +79,23 @@ class DocumentsViewModel(
 
     fun clearSelection() = _state.update { it.copy(selected = emptyList()) }
 
-    private val _state = MutableStateFlow(DocumentsUiState())
+    private val _state = MutableStateFlow(DocumentsUiState(pendingPages = savedState.get<ArrayList<Uri>>(PENDING).orEmpty()))
     val state: StateFlow<DocumentsUiState> = _state.asStateFlow()
 
     init {
         viewModelScope.launch { repository.deleteLeftovers() }
     }
 
-    fun onScanned(pages: List<Uri>) = _state.update { it.copy(pendingPages = pages) }
+    fun onScanned(pages: List<Uri>) = setPending(pages)
+
+    /** Las hojas sin nombre van también en [savedState]: si Android cierra la app, el diálogo vuelve. */
+    private fun setPending(pages: List<Uri>, name: String? = null, @StringRes error: Int? = null) {
+        savedState[PENDING] = ArrayList(pages)
+        _state.update { it.copy(pendingPages = pages, pendingName = name, saveError = error) }
+    }
+
+    /** Solo se ofrece después de un guardado fallido. */
+    fun discardScan() = setPending(emptyList())
 
     fun onError(@StringRes message: Int) = _state.update { it.copy(message = message) }
 
@@ -89,7 +103,8 @@ class DocumentsViewModel(
 
     fun save(name: String) {
         val pages = _state.value.pendingPages
-        _state.update { it.copy(pendingPages = emptyList(), saving = SaveProgress.Writing) }
+        setPending(emptyList())
+        _state.update { it.copy(saving = SaveProgress.Writing) }
         viewModelScope.launch {
             try {
                 val withText = repository.saveScan(name, pages) { progress -> _state.update { it.copy(saving = progress) } }
@@ -100,7 +115,22 @@ class DocumentsViewModel(
             } catch (e: Exception) {
                 Log.e(TAG, "No se pudo guardar", e)
                 // Las páginas vuelven a quedar pendientes para reintentar sin escanear de nuevo.
-                _state.update { it.copy(pendingPages = pages, saving = null, message = R.string.error_save_failed) }
+                _state.update { it.copy(saving = null) }
+                setPending(pages, name, if (e.isNoSpace()) R.string.error_no_space else R.string.error_save_failed)
+            }
+        }
+    }
+
+    /** Reintenta el OCR de un documento que quedó con hojas sin texto. */
+    fun recognizeText(document: DocumentSummary) {
+        if (_state.value.saving != null) return
+        _state.update { it.copy(saving = SaveProgress.Writing) }
+        runAction {
+            try {
+                val complete = repository.recognizeText(document.id) { progress -> _state.update { it.copy(saving = progress) } }
+                onError(if (complete) R.string.text_recognized else R.string.error_text_not_recognized)
+            } finally {
+                _state.update { it.copy(saving = null) }
             }
         }
     }
@@ -129,7 +159,7 @@ class DocumentsViewModel(
     fun export(target: Uri?) {
         val id = savedState.remove<String>(EXPORTING)
         if (target == null) return
-        runAction {
+        runAction(R.string.error_export_failed) {
             if (id == null) {
                 // No debería pasar: no se sabe qué copiar, así que no se deja el archivo vacío.
                 repository.discardExport(target)
@@ -166,7 +196,7 @@ class DocumentsViewModel(
     }
 
     /** Ejecuta una acción sobre un documento y muestra un mensaje claro si falla. */
-    private fun runAction(action: suspend () -> Unit) {
+    private fun runAction(@StringRes failure: Int = R.string.error_action_failed, action: suspend () -> Unit) {
         viewModelScope.launch {
             try {
                 action()
@@ -174,10 +204,10 @@ class DocumentsViewModel(
                 throw e
             } catch (e: FileNotFoundException) {
                 Log.e(TAG, "Falta el archivo", e)
-                onError(R.string.error_file_missing)
+                onError(if (e.isNoSpace()) R.string.error_no_space else R.string.error_file_missing)
             } catch (e: Exception) {
                 Log.e(TAG, "Falló la acción", e)
-                onError(R.string.error_action_failed)
+                onError(if (e.isNoSpace()) R.string.error_no_space else failure)
             }
         }
     }
@@ -185,6 +215,7 @@ class DocumentsViewModel(
     companion object {
         private const val TAG = "DocumentsViewModel"
         private const val EXPORTING = "exporting"
+        private const val PENDING = "pending"
 
         val Factory = viewModelFactory {
             initializer {

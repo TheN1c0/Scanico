@@ -10,7 +10,7 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
 - Revisar permisos del APK: `aapt2 dump permissions` (build-tools 35.0.0). No debe aparecer `INTERNET`.
 - sdkmanager nuevo usa barra: `platforms/android-37.2`, no `platforms;android-37.2`.
 
-## Estado actual (19-12-2026, etapa 6)
+## Estado actual (19-12-2026, etapa 7 en curso)
 
 ### Hecho
 - **Etapa 0** (commit `fea7d9c`): proyecto base, package `com.bravobytes.scanico`, Version Catalog, tema M3, `AppContainer`, wrapper Gradle 9.9.4.
@@ -67,6 +67,15 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
   - Si la copia falla, se borra el archivo creado. El id que se exporta queda en `SavedStateHandle` mientras el selector está abierto.
   - 41 pruebas unitarias.
 
+- **Etapa 7, primera parte** (probada en el teléfono el 19-12-2026):
+  - Reintentar el OCR: "Reconocer texto" en el menú ⋮, solo si `hasText = false` (la lista muestra "Falta reconocer texto"). `recognizeText` = `replacePages` con las mismas hojas: las que tienen capa se copian y el OCR corre solo en las demás. Sirve también para documentos anteriores a la etapa 4.
+  - Errores: sin espacio (`isNoSpace`, busca `ENOSPC` en las causas), destino de exportación, sin app de archivos, permiso caducado al importar (antes decía "contraseña"), falta de memoria en el OCR (se guarda sin texto).
+  - Si falla guardar un escaneo, el diálogo de nombre muestra el error y permite descartarlo (antes no se podía salir).
+  - Las hojas sin nombre se guardan en `SavedStateHandle`: el diálogo vuelve si Android cierra la app.
+  - Mientras se guarda, el menú ⋮ y "Unir" quedan desactivados.
+  - Ícono adaptativo propio (con versión monocroma).
+  - 45 pruebas unitarias.
+
 ### Decisiones
 - **Versiones:** AGP 9.5.3 (Kotlin integrado, sin plugin `kotlin-android`), Kotlin 2.5.0, KSP 2.3.15, Compose BOM 2026.12.00, Room 2.8.5 (la 3.x está en alfa), ML Kit Document Scanner 16.0.0, ML Kit Text Recognition 16.0.1 (incluido, no el de Play Services), JUnit 4.13.2 (solo pruebas).
 - **compileSdk 37.2** (lo exigen core-ktx 1.19.1 y Compose), **targetSdk 36**, minSdk 26.
@@ -77,11 +86,8 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
 
 ### Pendiente / riesgos conocidos
 - Si la app se cierra durante el guardado, se cancela (sin basura, pero se pierde ese escaneo). Si pasa en la práctica: WorkManager.
-- Si Android mata el proceso con el diálogo de nombre abierto, se pierden las páginas pendientes.
-- Ícono genérico hasta la etapa 7.
-- No hay botón para reintentar el OCR de documentos con `hasText = false` (se deja para la etapa 7). Unir o editar hojas sí le hace el OCR a hojas propias sin capa, pero no a las que fallaron con capa vacía.
 - Editor: mover hojas solo con flechas (si molesta con muchas hojas: arrastrar). No se pueden quitar hojas (fuera de la 1.0). Salir sin guardar descarta sin preguntar (los originales no se tocan).
 - Si Android mata el proceso en el editor, al volver se reimportan los PDF de la ruta (el permiso del Uri puede haber caducado → mensaje de error); las hojas agregadas dentro del editor se pierden.
 
 ### Próximo paso
-**Etapa 7:** pulido: errores claros, ícono, calidad de imagen con hojas reales, pruebas (ver también los pendientes de arriba).
+**Etapa 7, lo que falta:** calidad de imagen con hojas reales; documento de 20 páginas (tiempo y memoria); probar en el teléfono de ella.

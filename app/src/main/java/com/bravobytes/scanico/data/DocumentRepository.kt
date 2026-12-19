@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileNotFoundException
+import java.io.IOException
 import java.util.UUID
 
 /** Único punto de acceso a datos para la UI. */
@@ -39,6 +40,7 @@ class DocumentRepository(
                 createdAt = it.createdAt,
                 pageCount = it.pageCount,
                 thumbnail = PdfThumbnail(files.file(it.id), it.updatedAt),
+                hasText = it.hasText,
                 searchText = DocumentSearch.normalize(it.name) + "\n" + it.textContent,
             )
         }
@@ -58,6 +60,7 @@ class DocumentRepository(
     /**
      * Guarda una copia del documento en [target], un archivo que la usuaria creó con el selector
      * del sistema. Si algo falla se borra ese archivo, para no dejar un PDF vacío o a medias.
+     * FileNotFoundException solo si falta el documento; si falla el destino, otra IOException.
      */
     suspend fun export(id: String, target: Uri) = withContext(Dispatchers.IO) {
         export(id, write = { content.write(it, target) }, discard = { content.delete(target) })
@@ -70,7 +73,11 @@ class DocumentRepository(
         try {
             val source = files.file(id)
             if (!source.isFile) throw FileNotFoundException(source.path)
-            write(source)
+            try {
+                write(source)
+            } catch (e: FileNotFoundException) {
+                throw IOException("No se pudo escribir en el destino", e)
+            }
         } catch (e: Throwable) {
             discard()
             throw e
@@ -107,7 +114,12 @@ class DocumentRepository(
     internal suspend fun importPdf(displayName: String?, copyTo: (File) -> Unit): ImportedPdf {
         val copy = files.newImportFile()
         return try {
-            copyTo(copy)
+            try {
+                copyTo(copy)
+            } catch (e: SecurityException) {
+                // El permiso para leer el archivo caducó: no confundirlo con un PDF con contraseña.
+                throw IOException("Sin permiso para leer el PDF", e)
+            }
             val count = rasterizer.pageCount(copy)
             val name = displayName?.removeSuffix(".pdf")?.removeSuffix(".PDF")?.let(DocumentNames::clean)
             ImportedPdf(name, List(count) { PageSource.Pdf(copy, it) })
@@ -185,6 +197,13 @@ class DocumentRepository(
             }
         }
 
+    /**
+     * Reintenta el OCR de las hojas que quedaron sin texto (falló, o son de antes de que hubiera OCR).
+     * Las demás se copian tal cual. Devuelve false si volvió a fallar en alguna.
+     */
+    suspend fun recognizeText(id: String, onProgress: (SaveProgress) -> Unit = {}): Boolean =
+        replacePages(id, documentPages(id).pages, onProgress)
+
     /** Hojas listas para [PdfBuilder], el texto para buscar y si el OCR anduvo en todas. */
     private class Prepared(val pages: List<PdfPage>, val searchText: String, val complete: Boolean)
 
@@ -207,6 +226,10 @@ class DocumentRepository(
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "Falló el OCR: la hoja queda sin texto", e)
+                null
+            } catch (e: OutOfMemoryError) {
+                // Imagen muy grande para este teléfono: mejor sin texto que perder el escaneo.
+                Log.w(TAG, "Sin memoria para el OCR: la hoja queda sin texto", e)
                 null
             }
             if (text == null) complete = false

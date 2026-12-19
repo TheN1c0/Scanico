@@ -1,6 +1,7 @@
 package com.bravobytes.scanico.ui.editor
 
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import androidx.activity.compose.BackHandler
 import kotlinx.coroutines.flow.first
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -83,6 +84,12 @@ fun EditorScreen(
         }
     }
     val pdfLauncher = rememberLauncherForActivityResult(OpenMultipleDocuments()) { viewModel.addPdfs(it) }
+
+    fun addPdf() = try {
+        pdfLauncher.launch(arrayOf(PDF))
+    } catch (_: ActivityNotFoundException) {
+        viewModel.onError(R.string.error_no_file_picker)
+    }
 
     fun startScan() {
         if (activity == null) return
@@ -183,7 +190,7 @@ fun EditorScreen(
                         Text(stringResource(R.string.scan))
                     }
                     OutlinedButton(
-                        onClick = { pdfLauncher.launch(arrayOf(PDF)) },
+                        onClick = ::addPdf,
                         enabled = !busy && !state.loading,
                         modifier = Modifier.weight(1f),
                     ) {

@@ -10,7 +10,7 @@ import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.platform.LocalContext
 
-/** Material 3 con colores dinÃ¡micos en Android 12+ y modo oscuro segÃºn el sistema. */
+/** Material 3 con colores dinámicos en Android 12+ y modo oscuro según el sistema. */
 @Composable
 fun ScanicoTheme(darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
     val colorScheme = when {

@@ -121,11 +121,21 @@ fun DocumentsScreen(
         if (uris.isNotEmpty()) onImport(EditorRoute(pdfUris = uris.map { it.toString() }))
     }
 
-    fun importPdf() = importLauncher.launch(arrayOf(PDF))
+    fun importPdf() = try {
+        importLauncher.launch(arrayOf(PDF))
+    } catch (_: ActivityNotFoundException) {
+        viewModel.onError(R.string.error_no_file_picker)
+    }
 
     // El selector del sistema crea el archivo donde la usuaria elija (Descargas, Drive, USB…):
     // no hace falta ningún permiso de almacenamiento.
     val exportLauncher = rememberLauncherForActivityResult(CreateDocument(PDF), viewModel::export)
+
+    fun export(doc: DocumentSummary) = try {
+        exportLauncher.launch(viewModel.startExport(doc))
+    } catch (_: ActivityNotFoundException) {
+        viewModel.onError(R.string.error_no_file_picker)
+    }
 
     fun startScan() {
         if (activity == null) return
@@ -153,7 +163,13 @@ fun DocumentsScreen(
 
     if (state.pendingPages.isNotEmpty()) {
         val defaultName = stringResource(R.string.default_document_name, remember { DocumentNames.timestamp(LocalDateTime.now()) })
-        NameDialog(title = stringResource(R.string.name_dialog_title), initialName = defaultName, onConfirm = viewModel::save)
+        NameDialog(
+            title = stringResource(R.string.name_dialog_title),
+            initialName = state.pendingName ?: defaultName,
+            onConfirm = viewModel::save,
+            error = state.saveError?.let { stringResource(it) },
+            onDiscard = if (state.saveError != null) viewModel::discardScan else null,
+        )
     }
 
     state.renaming?.let { doc ->
@@ -220,6 +236,7 @@ fun DocumentsScreen(
             } else {
                 SelectionBar(
                     count = state.selected.size,
+                    canMerge = state.saving == null,
                     onCancel = viewModel::clearSelection,
                     onMerge = {
                         onOpenEditor(EditorRoute(documentIds = state.selected))
@@ -240,7 +257,9 @@ fun DocumentsScreen(
                         onOpen = { doc -> if (state.selected.isEmpty()) viewModel.open(doc) else viewModel.toggleSelection(doc.id) },
                         onSelect = { doc -> viewModel.toggleSelection(doc.id) },
                         onShare = viewModel::share,
-                        onExport = { doc -> exportLauncher.launch(viewModel.startExport(doc)) },
+                        canAct = state.saving == null,
+                        onExport = ::export,
+                        onRecognize = viewModel::recognizeText,
                         onEditPages = { doc -> onOpenEditor(EditorRoute(documentIds = listOf(doc.id), replace = true)) },
                         onRename = viewModel::askRename,
                         onDelete = viewModel::askDelete,
@@ -253,7 +272,7 @@ fun DocumentsScreen(
 
 /** Reemplaza al título mientras hay documentos seleccionados. Unir pide al menos dos. */
 @Composable
-private fun SelectionBar(count: Int, onCancel: () -> Unit, onMerge: () -> Unit) {
+private fun SelectionBar(count: Int, canMerge: Boolean, onCancel: () -> Unit, onMerge: () -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().padding(start = 4.dp, end = 16.dp, top = 4.dp, bottom = 4.dp),
@@ -266,7 +285,7 @@ private fun SelectionBar(count: Int, onCancel: () -> Unit, onMerge: () -> Unit) 
             style = MaterialTheme.typography.titleLarge,
             modifier = Modifier.weight(1f),
         )
-        Button(onClick = onMerge, enabled = count >= 2) { Text(stringResource(R.string.merge)) }
+        Button(onClick = onMerge, enabled = canMerge && count >= 2) { Text(stringResource(R.string.merge)) }
     }
 }
 
@@ -348,10 +367,13 @@ private const val PDF = "application/pdf"
 private fun DocumentList(
     documents: List<DocumentSummary>,
     selected: List<String>,
+    /** false mientras se guarda: cambiar o borrar el documento que se está escribiendo lo dañaría. */
+    canAct: Boolean,
     onOpen: (DocumentSummary) -> Unit,
     onSelect: (DocumentSummary) -> Unit,
     onShare: (DocumentSummary) -> Unit,
     onExport: (DocumentSummary) -> Unit,
+    onRecognize: (DocumentSummary) -> Unit,
     onEditPages: (DocumentSummary) -> Unit,
     onRename: (DocumentSummary) -> Unit,
     onDelete: (DocumentSummary) -> Unit,
@@ -365,12 +387,17 @@ private fun DocumentList(
                 leadingContent = { Thumbnail(doc) },
                 headlineContent = { Text(doc.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                 supportingContent = {
-                    Text("$date · ${pluralStringResource(R.plurals.page_count, doc.pageCount, doc.pageCount)}")
+                    Column {
+                        Text("$date · ${pluralStringResource(R.plurals.page_count, doc.pageCount, doc.pageCount)}")
+                        if (!doc.hasText) Text(stringResource(R.string.text_missing))
+                    }
                 },
                 trailingContent = {
                     // Mientras se selecciona, el menú no aparece: tocar solo marca o desmarca.
                     if (selected.isEmpty()) {
                         ActionsMenu(
+                            enabled = canAct,
+                            onRecognize = if (doc.hasText) null else ({ onRecognize(doc) }),
                             onShare = { onShare(doc) },
                             onExport = { onExport(doc) },
                             onEditPages = { onEditPages(doc) },
@@ -394,6 +421,9 @@ private fun DocumentList(
 
 @Composable
 private fun ActionsMenu(
+    enabled: Boolean,
+    /** null si el documento ya tiene todo su texto. */
+    onRecognize: (() -> Unit)?,
     onShare: () -> Unit,
     onExport: () -> Unit,
     onEditPages: () -> Unit,
@@ -402,13 +432,16 @@ private fun ActionsMenu(
 ) {
     var expanded by remember { mutableStateOf(false) }
     Box {
-        IconButton(onClick = { expanded = true }) {
+        IconButton(onClick = { expanded = true }, enabled = enabled) {
             Icon(painterResource(R.drawable.ic_more_vert), contentDescription = stringResource(R.string.document_actions))
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(text = { Text(stringResource(R.string.share)) }, onClick = { expanded = false; onShare() })
             DropdownMenuItem(text = { Text(stringResource(R.string.export)) }, onClick = { expanded = false; onExport() })
             DropdownMenuItem(text = { Text(stringResource(R.string.edit_pages)) }, onClick = { expanded = false; onEditPages() })
+            if (onRecognize != null) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.recognize_text)) }, onClick = { expanded = false; onRecognize() })
+            }
             DropdownMenuItem(text = { Text(stringResource(R.string.rename)) }, onClick = { expanded = false; onRename() })
             DropdownMenuItem(text = { Text(stringResource(R.string.delete)) }, onClick = { expanded = false; onDelete() })
         }

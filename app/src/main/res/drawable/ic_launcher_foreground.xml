@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Hoja con una línea de escaneo. Todo cabe en el círculo seguro de 66 dp. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#FFFFFF" android:pathData="M40,29 H61 L72,40 V76 A3,3 0 0 1 69,79 H40 A3,3 0 0 1 37,76 V32 A3,3 0 0 1 40,29 Z" />
+    <path android:fillColor="#B7D9DB" android:pathData="M61,29 L72,40 H64 A3,3 0 0 1 61,37 Z" />
+    <path android:fillColor="#8FB4B7" android:pathData="M44,44 H58 V47 H44 Z" />
+    <path android:fillColor="#8FB4B7" android:pathData="M44,63 H65 V66 H44 Z" />
+    <path android:fillColor="#8FB4B7" android:pathData="M44,70 H58 V73 H44 Z" />
+    <path android:fillColor="#FFB300" android:pathData="M32,53 H76 A2,2 0 0 1 76,57 H32 A2,2 0 0 1 32,53 Z" />
+</vector>

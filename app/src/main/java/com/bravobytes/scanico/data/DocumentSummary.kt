@@ -11,4 +11,6 @@ data class DocumentSummary(
     val thumbnail: PdfThumbnail,
     /** Nombre y texto normalizados (ver [DocumentSearch.normalize]), para buscar. */
     val searchText: String = "",
+    /** false: alguna hoja quedó sin reconocer y se puede reintentar. */
+    val hasText: Boolean = true,
 )
