@@ -26,7 +26,7 @@ import java.util.UUID
 class DocumentRepository(
     private val dao: DocumentDao,
     private val files: DocumentFiles,
-    private val content: ContentReader,
+    private val content: ContentFiles,
     private val recognizer: TextRecognizer,
     private val rasterizer: PdfRasterizer,
     private val clock: () -> Long = System::currentTimeMillis,
@@ -53,6 +53,28 @@ class DocumentRepository(
     /** Copia con el nombre del documento, lista para abrir o compartir. FileNotFoundException si falta el PDF. */
     suspend fun fileToShare(document: DocumentSummary): File = withContext(Dispatchers.IO) {
         files.copyForSharing(document.id, DocumentNames.fileName(document.name))
+    }
+
+    /**
+     * Guarda una copia del documento en [target], un archivo que la usuaria creó con el selector
+     * del sistema. Si algo falla se borra ese archivo, para no dejar un PDF vacío o a medias.
+     */
+    suspend fun export(id: String, target: Uri) = withContext(Dispatchers.IO) {
+        export(id, write = { content.write(it, target) }, discard = { content.delete(target) })
+    }
+
+    /** Borra un archivo creado para exportar que no se va a llenar. */
+    suspend fun discardExport(target: Uri) = withContext(Dispatchers.IO) { content.delete(target) }
+
+    internal fun export(id: String, write: (File) -> Unit, discard: () -> Unit) {
+        try {
+            val source = files.file(id)
+            if (!source.isFile) throw FileNotFoundException(source.path)
+            write(source)
+        } catch (e: Throwable) {
+            discard()
+            throw e
+        }
     }
 
     suspend fun rename(id: String, name: String) = dao.rename(id, name)

@@ -6,6 +6,7 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import androidx.activity.compose.BackHandler
+import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Row
@@ -122,6 +123,10 @@ fun DocumentsScreen(
 
     fun importPdf() = importLauncher.launch(arrayOf(PDF))
 
+    // El selector del sistema crea el archivo donde la usuaria elija (Descargas, Drive, USB…):
+    // no hace falta ningún permiso de almacenamiento.
+    val exportLauncher = rememberLauncherForActivityResult(CreateDocument(PDF), viewModel::export)
+
     fun startScan() {
         if (activity == null) return
         DocumentScanner.client.getStartScanIntent(activity)
@@ -235,6 +240,7 @@ fun DocumentsScreen(
                         onOpen = { doc -> if (state.selected.isEmpty()) viewModel.open(doc) else viewModel.toggleSelection(doc.id) },
                         onSelect = { doc -> viewModel.toggleSelection(doc.id) },
                         onShare = viewModel::share,
+                        onExport = { doc -> exportLauncher.launch(viewModel.startExport(doc)) },
                         onEditPages = { doc -> onOpenEditor(EditorRoute(documentIds = listOf(doc.id), replace = true)) },
                         onRename = viewModel::askRename,
                         onDelete = viewModel::askDelete,
@@ -345,6 +351,7 @@ private fun DocumentList(
     onOpen: (DocumentSummary) -> Unit,
     onSelect: (DocumentSummary) -> Unit,
     onShare: (DocumentSummary) -> Unit,
+    onExport: (DocumentSummary) -> Unit,
     onEditPages: (DocumentSummary) -> Unit,
     onRename: (DocumentSummary) -> Unit,
     onDelete: (DocumentSummary) -> Unit,
@@ -365,6 +372,7 @@ private fun DocumentList(
                     if (selected.isEmpty()) {
                         ActionsMenu(
                             onShare = { onShare(doc) },
+                            onExport = { onExport(doc) },
                             onEditPages = { onEditPages(doc) },
                             onRename = { onRename(doc) },
                             onDelete = { onDelete(doc) },
@@ -385,7 +393,13 @@ private fun DocumentList(
 }
 
 @Composable
-private fun ActionsMenu(onShare: () -> Unit, onEditPages: () -> Unit, onRename: () -> Unit, onDelete: () -> Unit) {
+private fun ActionsMenu(
+    onShare: () -> Unit,
+    onExport: () -> Unit,
+    onEditPages: () -> Unit,
+    onRename: () -> Unit,
+    onDelete: () -> Unit,
+) {
     var expanded by remember { mutableStateOf(false) }
     Box {
         IconButton(onClick = { expanded = true }) {
@@ -393,6 +407,7 @@ private fun ActionsMenu(onShare: () -> Unit, onEditPages: () -> Unit, onRename: 
         }
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(text = { Text(stringResource(R.string.share)) }, onClick = { expanded = false; onShare() })
+            DropdownMenuItem(text = { Text(stringResource(R.string.export)) }, onClick = { expanded = false; onExport() })
             DropdownMenuItem(text = { Text(stringResource(R.string.edit_pages)) }, onClick = { expanded = false; onEditPages() })
             DropdownMenuItem(text = { Text(stringResource(R.string.rename)) }, onClick = { expanded = false; onRename() })
             DropdownMenuItem(text = { Text(stringResource(R.string.delete)) }, onClick = { expanded = false; onDelete() })

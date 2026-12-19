@@ -59,10 +59,12 @@ class DocumentRepositoryTest {
         }
     }
 
-    private class FakeContent : ContentReader {
+    private class FakeContent : ContentFiles {
         override fun read(uri: Uri): ByteArray = error("no usado")
         override fun copy(uri: Uri, target: File) = error("no usado")
         override fun displayName(uri: Uri): String? = error("no usado")
+        override fun write(source: File, target: Uri) = error("no usado")
+        override fun delete(target: Uri) = error("no usado")
     }
 
     /** JPEG mínimo en gris de 10x10: SOI, SOF0, EOI. */
@@ -351,5 +353,45 @@ class DocumentRepositoryTest {
         repo.delete(target.id)
         assertEquals(listOf("Conservar"), dao.rows.map { it.name })
         assertEquals(listOf("${dao.rows.single().id}.pdf"), docsDir())
+    }
+
+    @Test
+    fun exportWritesAnIdenticalCopy() = runBlocking {
+        val dao = FakeDao()
+        val repo = repo(dao)
+        repo.save("Boleta", listOf({ jpeg }))
+        val id = dao.rows.single().id
+        var written: ByteArray? = null
+        var discarded = false
+
+        repo.export(id, write = { written = it.readBytes() }, discard = { discarded = true })
+
+        assertTrue(File(tmp.root, "files/documents/$id.pdf").readBytes().contentEquals(written))
+        assertTrue(!discarded)
+    }
+
+    @Test
+    fun failedExportDiscardsTheTarget() = runBlocking {
+        val dao = FakeDao()
+        val repo = repo(dao)
+        repo.save("Boleta", listOf({ jpeg }))
+        var discarded = false
+        try {
+            repo.export(dao.rows.single().id, write = { throw java.io.IOException("sin espacio") }, discard = { discarded = true })
+            fail("debía fallar")
+        } catch (_: java.io.IOException) {
+        }
+        assertTrue(discarded)
+    }
+
+    @Test
+    fun exportOfMissingFileDiscardsTheTarget() {
+        var discarded = false
+        try {
+            repo(FakeDao()).export("no-existe", write = { fail("no debía escribir") }, discard = { discarded = true })
+            fail("debía fallar")
+        } catch (_: java.io.FileNotFoundException) {
+        }
+        assertTrue(discarded)
     }
 }

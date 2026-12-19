@@ -10,7 +10,7 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
 - Revisar permisos del APK: `aapt2 dump permissions` (build-tools 35.0.0). No debe aparecer `INTERNET`.
 - sdkmanager nuevo usa barra: `platforms/android-37.2`, no `platforms;android-37.2`.
 
-## Estado actual (17-12-2026, etapa 5)
+## Estado actual (19-12-2026, etapa 6)
 
 ### Hecho
 - **Etapa 0** (commit `fea7d9c`): proyecto base, package `com.bravobytes.scanico`, Version Catalog, tema M3, `AppContainer`, wrapper Gradle 9.9.4.
@@ -61,6 +61,12 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
   - `PdfRenderLock` comparte el candado de PdfRenderer entre miniaturas y dibujado.
   - 38 pruebas unitarias (nuevas: `ScanicoPdfReaderTest`, unir/importar/editar en `DocumentRepositoryTest`).
 
+- **Etapa 6** (probada en el teléfono el 19-12-2026): exportar.
+  - "Guardar copia en…" en el menú ⋮: SAF `CreateDocument`, sin permisos, nombre sugerido con `DocumentNames.fileName`.
+  - `ContentReader` pasó a ser `ContentFiles` (ahora también escribe y borra por Uri). Escribe con modo `"wt"` y, si el proveedor no lo acepta, `"w"`.
+  - Si la copia falla, se borra el archivo creado. El id que se exporta queda en `SavedStateHandle` mientras el selector está abierto.
+  - 41 pruebas unitarias.
+
 ### Decisiones
 - **Versiones:** AGP 9.5.3 (Kotlin integrado, sin plugin `kotlin-android`), Kotlin 2.5.0, KSP 2.3.15, Compose BOM 2026.12.00, Room 2.8.5 (la 3.x está en alfa), ML Kit Document Scanner 16.0.0, ML Kit Text Recognition 16.0.1 (incluido, no el de Play Services), JUnit 4.13.2 (solo pruebas).
 - **compileSdk 37.2** (lo exigen core-ktx 1.19.1 y Compose), **targetSdk 36**, minSdk 26.
@@ -78,4 +84,4 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
 - Si Android mata el proceso en el editor, al volver se reimportan los PDF de la ruta (el permiso del Uri puede haber caducado → mensaje de error); las hojas agregadas dentro del editor se pierden.
 
 ### Próximo paso
-**Etapa 6:** exportar una copia a la carpeta que elija (SAF `CreateDocument`, nombre con `DocumentNames.fileName`). La búsqueda por nombre ya está hecha (etapa 4).
+**Etapa 7:** pulido: errores claros, ícono, calidad de imagen con hojas reales, pruebas (ver también los pendientes de arriba).

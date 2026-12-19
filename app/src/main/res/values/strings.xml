@@ -38,6 +38,8 @@
 
     <string name="import_pdf">Importar PDF</string>
     <string name="edit_pages">Editar hojas</string>
+    <string name="export">Guardar copia en…</string>
+    <string name="exported">Copia guardada</string>
     <string name="merge">Unir</string>
     <plurals name="selected_count">
         <item quantity="one">%d seleccionado</item>

@@ -3,13 +3,16 @@ package com.bravobytes.scanico.ui.documents
 import android.net.Uri
 import android.util.Log
 import androidx.annotation.StringRes
+import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.bravobytes.scanico.R
 import com.bravobytes.scanico.ScanicoApp
+import com.bravobytes.scanico.data.DocumentNames
 import com.bravobytes.scanico.data.DocumentRepository
 import com.bravobytes.scanico.data.DocumentSearch
 import com.bravobytes.scanico.data.DocumentSummary
@@ -46,7 +49,10 @@ data class DocumentsUiState(
 
 data class FileAction(val file: File, val share: Boolean)
 
-class DocumentsViewModel(private val repository: DocumentRepository) : ViewModel() {
+class DocumentsViewModel(
+    private val repository: DocumentRepository,
+    private val savedState: SavedStateHandle,
+) : ViewModel() {
     /** Todos los documentos. null mientras carga la primera vez, para no mostrar el estado vacío por un instante. */
     val documents: StateFlow<List<DocumentSummary>?> =
         repository.documents.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -110,6 +116,31 @@ class DocumentsViewModel(private val repository: DocumentRepository) : ViewModel
         _state.update { it.copy(fileAction = FileAction(file, share)) }
     }
 
+    /**
+     * Recuerda qué documento se exporta mientras el selector de carpeta está abierto (en
+     * [savedState], por si Android cierra la app entretanto). Devuelve el nombre de archivo sugerido.
+     */
+    fun startExport(document: DocumentSummary): String {
+        savedState[EXPORTING] = document.id
+        return DocumentNames.fileName(document.name)
+    }
+
+    /** Resultado del selector: [target] es el archivo creado, o null si se canceló. */
+    fun export(target: Uri?) {
+        val id = savedState.remove<String>(EXPORTING)
+        if (target == null) return
+        runAction {
+            if (id == null) {
+                // No debería pasar: no se sabe qué copiar, así que no se deja el archivo vacío.
+                repository.discardExport(target)
+                onError(R.string.error_action_failed)
+            } else {
+                repository.export(id, target)
+                _state.update { it.copy(message = R.string.exported) }
+            }
+        }
+    }
+
     fun askRename(document: DocumentSummary) = _state.update { it.copy(renaming = document) }
 
     fun cancelRename() = _state.update { it.copy(renaming = null) }
@@ -153,10 +184,11 @@ class DocumentsViewModel(private val repository: DocumentRepository) : ViewModel
 
     companion object {
         private const val TAG = "DocumentsViewModel"
+        private const val EXPORTING = "exporting"
 
         val Factory = viewModelFactory {
             initializer {
-                DocumentsViewModel((this[APPLICATION_KEY] as ScanicoApp).container.repository)
+                DocumentsViewModel((this[APPLICATION_KEY] as ScanicoApp).container.repository, createSavedStateHandle())
             }
         }
     }
