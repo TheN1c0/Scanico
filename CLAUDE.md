@@ -11,7 +11,7 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
 - Revisar permisos del APK: `aapt2 dump permissions` (build-tools 35.0.0). No debe aparecer `INTERNET`.
 - sdkmanager nuevo usa barra: `platforms/android-37.2`, no `platforms;android-37.2`.
 
-## Estado actual (19-12-2026, versión 1.1 en curso, rama `version-1.1`)
+## Estado actual (20-12-2026, versión 1.1 en curso, rama `version-1.1`)
 
 ### Hecho
 - **Etapa 0** (commit `fea7d9c`): proyecto base, package `com.bravobytes.scanico`, Version Catalog, tema M3, `AppContainer`, wrapper Gradle 9.9.4.
@@ -94,6 +94,13 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
   - Sin recorte ni corrección de perspectiva: para eso está el escáner.
   - 51 pruebas unitarias.
 
+- **Versión 1.1, PDF a imagen** (probado en el emulador el 20-12-2026, **falta probarlo en el teléfono**):
+  - "Guardar como imágenes" en el menú ⋮: cada hoja va a la galería, en `Pictures/scanico` ("Nombre - 1.jpg"). Es el JPEG del PDF copiado tal cual, sin recomprimir.
+  - `Gallery` (`data/`) usa MediaStore, sin permisos desde Android 10. En Android 8 y 9 la opción no aparece (pediría permiso de almacenamiento).
+  - Todas o ninguna: si algo falla, se borran las ya guardadas. Repetirlo crea copias con "(1)".
+  - Guarda el documento completo; no se puede elegir una sola hoja.
+  - 54 pruebas unitarias.
+
 ### Decisiones
 - **Versiones:** AGP 9.5.3 (Kotlin integrado, sin plugin `kotlin-android`), Kotlin 2.5.0, KSP 2.3.15, Compose BOM 2026.12.00, Room 2.8.5 (la 3.x está en alfa), ML Kit Document Scanner 16.0.0, ML Kit Text Recognition 16.0.1 (incluido, no el de Play Services), JUnit 4.13.2 (solo pruebas).
 - **compileSdk 37.2** (lo exigen core-ktx 1.19.1 y Compose), **targetSdk 36**, minSdk 26.
@@ -108,6 +115,6 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
 - Si Android mata el proceso en el editor, al volver se reimportan los PDF de la ruta (el permiso del Uri puede haber caducado → mensaje de error); las hojas agregadas dentro del editor se pierden.
 
 ### Próximo paso
-**1.1:** probar imagen → PDF en el teléfono y hacer commit. Sigue PDF → imagen (`PLAN.md`, sección "Después de la 1.0").
+**1.1:** imagen → PDF y PDF → imagen ya tienen commit; falta confirmar la prueba en el teléfono. Sigue PDF → Word (`PLAN.md`, sección "Después de la 1.0").
 
 **Etapa 8 (publicar en Play) en pausa:** no hay presupuesto para la cuenta de desarrollador (19-12-2026). Antes de publicar, confirmar lo que no quedó registrado en la etapa 7: documento de 20 páginas (tiempo y memoria) y prueba en el teléfono de ella.

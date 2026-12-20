@@ -1,7 +1,9 @@
 package com.bravobytes.scanico.data
 
 import android.net.Uri
+import android.os.Build
 import android.util.Log
+import androidx.annotation.RequiresApi
 import com.bravobytes.scanico.data.db.DocumentDao
 import com.bravobytes.scanico.data.db.DocumentEntity
 import com.bravobytes.scanico.data.files.DocumentFiles
@@ -17,6 +19,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileNotFoundException
@@ -31,6 +35,7 @@ class DocumentRepository(
     private val recognizer: TextRecognizer,
     private val rasterizer: PdfRasterizer,
     private val photos: PhotoConverter,
+    private val gallery: Gallery,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     val documents: Flow<List<DocumentSummary>> = dao.observeAll().map { rows ->
@@ -81,6 +86,44 @@ class DocumentRepository(
             }
         } catch (e: Throwable) {
             discard()
+            throw e
+        }
+    }
+
+    /**
+     * Guarda cada hoja del documento como imagen en la galería. Todas o ninguna: si algo falla,
+     * se borran las que se alcanzaron a guardar. FileNotFoundException solo si falta el documento.
+     */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    suspend fun saveToGallery(id: String, onProgress: (SaveProgress) -> Unit = {}) = withContext(Dispatchers.IO) {
+        exportImages(id, gallery::save, gallery::delete, onProgress)
+    }
+
+    /** La imagen de cada hoja se copia tal como está en el PDF, sin volver a comprimirla. */
+    internal suspend fun <T> exportImages(
+        id: String,
+        save: (fileName: String, jpeg: ByteArray) -> T,
+        discard: (T) -> Unit,
+        onProgress: (SaveProgress) -> Unit = {},
+    ) {
+        val document = documentPages(id)
+        val count = document.pages.size
+        val file = files.file(id)
+        val own = readOwnPdf(file)
+        val saved = ArrayList<T>(count)
+        try {
+            for (i in 0 until count) {
+                currentCoroutineContext().ensureActive()
+                onProgress(SaveProgress.Page(page = i + 1, pageCount = count))
+                val jpeg = if (own != null) ScanicoPdfReader.readImage(file, own[i]) else rasterizer.renderJpeg(file, i)
+                try {
+                    saved += save(DocumentNames.imageName(document.name, i, count), jpeg)
+                } catch (e: FileNotFoundException) {
+                    throw IOException("No se pudo escribir en la galería", e)
+                }
+            }
+        } catch (e: Throwable) {
+            saved.forEach(discard)
             throw e
         }
     }

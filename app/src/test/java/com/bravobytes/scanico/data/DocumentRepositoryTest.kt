@@ -86,6 +86,7 @@ class DocumentRepositoryTest {
         recognizer = recognizer,
         rasterizer = rasterizer,
         photos = photos,
+        gallery = Gallery(object : android.content.ContentResolver(null) {}),
         clock = clock,
     )
 
@@ -458,6 +459,40 @@ class DocumentRepositoryTest {
         } catch (_: java.io.IOException) {
         }
         assertTrue(discarded)
+    }
+
+    @Test
+    fun exportImagesCopiesEachPageInOrder() = runBlocking {
+        val dao = FakeDao()
+        val repo = repo(dao)
+        val other = jpeg.copyOf().also { it[8] = 20 } // misma estructura, otra altura
+        repo.save("Boleta 1/2", listOf({ jpeg }, { other }))
+        val saved = mutableListOf<Pair<String, List<Byte>>>()
+        val progress = mutableListOf<SaveProgress>()
+
+        repo.exportImages(dao.rows.single().id, { name, bytes -> saved += name to bytes.toList() }, { fail("no debía borrar") }, progress::add)
+
+        assertEquals(listOf("Boleta 1-2 - 1.jpg" to jpeg.toList(), "Boleta 1-2 - 2.jpg" to other.toList()), saved)
+        assertEquals(listOf<SaveProgress>(SaveProgress.Page(1, 2), SaveProgress.Page(2, 2)), progress)
+    }
+
+    @Test
+    fun failedExportImagesDiscardsTheSavedOnes() = runBlocking {
+        val dao = FakeDao()
+        val repo = repo(dao)
+        repo.save("Boleta", listOf({ jpeg }, { jpeg }, { jpeg }))
+        val discarded = mutableListOf<String>()
+        try {
+            repo.exportImages(
+                dao.rows.single().id,
+                save = { name, _ -> if (name.endsWith("3.jpg")) throw FileNotFoundException("galería") else name },
+                discard = { discarded += it },
+            )
+            fail("debía fallar")
+        } catch (e: java.io.IOException) {
+            assertFalse(e is FileNotFoundException) // no confundir con un documento perdido
+        }
+        assertEquals(listOf("Boleta - 1.jpg", "Boleta - 2.jpg"), discarded)
     }
 
     @Test

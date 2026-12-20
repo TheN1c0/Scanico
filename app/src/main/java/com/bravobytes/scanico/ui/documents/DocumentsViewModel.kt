@@ -2,6 +2,8 @@ package com.bravobytes.scanico.ui.documents
 
 import android.net.Uri
 import android.util.Log
+import android.os.Build
+import androidx.annotation.RequiresApi
 import androidx.annotation.StringRes
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
@@ -127,6 +129,21 @@ class DocumentsViewModel(
             try {
                 val complete = repository.recognizeText(document.id) { progress -> _state.update { it.copy(saving = progress) } }
                 onError(if (complete) R.string.text_recognized else R.string.error_text_not_recognized)
+            } finally {
+                _state.update { it.copy(saving = null) }
+            }
+        }
+    }
+
+    /** Guarda las hojas como imágenes en la galería. */
+    @RequiresApi(Build.VERSION_CODES.Q)
+    fun saveToGallery(document: DocumentSummary) {
+        if (_state.value.saving != null) return
+        _state.update { it.copy(saving = SaveProgress.Writing) }
+        runAction(R.string.error_gallery_failed) {
+            try {
+                repository.saveToGallery(document.id) { progress -> _state.update { it.copy(saving = progress) } }
+                _state.update { it.copy(message = R.string.saved_to_gallery) }
             } finally {
                 _state.update { it.copy(saving = null) }
             }

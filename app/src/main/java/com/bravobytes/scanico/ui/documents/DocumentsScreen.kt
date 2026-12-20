@@ -1,6 +1,7 @@
 package com.bravobytes.scanico.ui.documents
 
 import android.app.Activity
+import android.os.Build
 import android.content.ActivityNotFoundException
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
@@ -245,6 +246,7 @@ fun DocumentsScreen(
                         onShare = viewModel::share,
                         canAct = state.saving == null,
                         onExport = ::export,
+                        onSaveImages = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) viewModel::saveToGallery else null,
                         onRecognize = viewModel::recognizeText,
                         onEditPages = { doc -> onOpenEditor(EditorRoute(documentIds = listOf(doc.id), replace = true)) },
                         onRename = viewModel::askRename,
@@ -340,6 +342,8 @@ private fun DocumentList(
     onSelect: (DocumentSummary) -> Unit,
     onShare: (DocumentSummary) -> Unit,
     onExport: (DocumentSummary) -> Unit,
+    /** null si este Android no permite guardar en la galería sin permisos (antes de Android 10). */
+    onSaveImages: ((DocumentSummary) -> Unit)?,
     onRecognize: (DocumentSummary) -> Unit,
     onEditPages: (DocumentSummary) -> Unit,
     onRename: (DocumentSummary) -> Unit,
@@ -367,6 +371,7 @@ private fun DocumentList(
                             onRecognize = if (doc.hasText) null else ({ onRecognize(doc) }),
                             onShare = { onShare(doc) },
                             onExport = { onExport(doc) },
+                            onSaveImages = onSaveImages?.let { save -> { save(doc) } },
                             onEditPages = { onEditPages(doc) },
                             onRename = { onRename(doc) },
                             onDelete = { onDelete(doc) },
@@ -393,6 +398,7 @@ private fun ActionsMenu(
     onRecognize: (() -> Unit)?,
     onShare: () -> Unit,
     onExport: () -> Unit,
+    onSaveImages: (() -> Unit)?,
     onEditPages: () -> Unit,
     onRename: () -> Unit,
     onDelete: () -> Unit,
@@ -405,6 +411,9 @@ private fun ActionsMenu(
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(text = { Text(stringResource(R.string.share)) }, onClick = { expanded = false; onShare() })
             DropdownMenuItem(text = { Text(stringResource(R.string.export)) }, onClick = { expanded = false; onExport() })
+            if (onSaveImages != null) {
+                DropdownMenuItem(text = { Text(stringResource(R.string.save_images)) }, onClick = { expanded = false; onSaveImages() })
+            }
             DropdownMenuItem(text = { Text(stringResource(R.string.edit_pages)) }, onClick = { expanded = false; onEditPages() })
             if (onRecognize != null) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.recognize_text)) }, onClick = { expanded = false; onRecognize() })

@@ -9,6 +9,7 @@ import androidx.room.Room
 import com.bravobytes.scanico.data.AndroidPhotoConverter
 import com.bravobytes.scanico.data.ContentFiles
 import com.bravobytes.scanico.data.DocumentRepository
+import com.bravobytes.scanico.data.Gallery
 import com.bravobytes.scanico.data.db.ScanicoDatabase
 import com.bravobytes.scanico.data.files.DocumentFiles
 import com.bravobytes.scanico.data.ocr.MlKitTextRecognizer
@@ -65,5 +66,6 @@ class AppContainer(context: Context) {
         recognizer = MlKitTextRecognizer(),
         rasterizer = AndroidPdfRasterizer(),
         photos = AndroidPhotoConverter(),
+        gallery = Gallery(context.contentResolver),
     )
 }

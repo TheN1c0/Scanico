@@ -28,4 +28,11 @@ class DocumentNamesTest {
         assertEquals("Notas.pdf", DocumentNames.fileName("Notas..."))
         assertEquals("Documento.pdf", DocumentNames.fileName("..."))
     }
+
+    @Test
+    fun imageNamesSortInPageOrder() {
+        assertEquals("Boleta.jpg", DocumentNames.imageName("Boleta", 0, 1))
+        assertEquals("Boleta - 2.jpg", DocumentNames.imageName("Boleta", 1, 9))
+        assertEquals("Doc 14-30 - 03.jpg", DocumentNames.imageName("Doc 14:30", 2, 12))
+    }
 }
