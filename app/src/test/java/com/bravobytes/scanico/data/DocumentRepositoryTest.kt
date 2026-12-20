@@ -496,6 +496,25 @@ class DocumentRepositoryTest {
     }
 
     @Test
+    fun exportWordWritesTheRecognizedText() = runBlocking {
+        val dao = FakeDao()
+        var call = 0
+        val texts = listOf(pageWith("Señor García", "R&D <1>"), PageText(10, 10, emptyList()), pageWith("Última"))
+        val repo = repo(dao, recognizer = { texts[call++] })
+        repo.save("Carta", listOf({ jpeg }, { jpeg }, { jpeg }))
+        var xml = ""
+
+        repo.exportWord(dao.rows.single().id, write = { file ->
+            xml = java.util.zip.ZipFile(file).use { zip -> zip.getInputStream(zip.getEntry("word/document.xml")).readBytes().decodeToString() }
+        }, discard = { fail("no debía borrar") })
+
+        assertTrue(xml, xml.contains("Señor García"))
+        assertTrue(xml, xml.contains("R&amp;D &lt;1&gt;"))
+        assertEquals(2, Regex("pageBreakBefore").findAll(xml).count()) // la hoja sin texto también cuenta
+        assertTrue(File(tmp.root, "cache/work").listFiles().orEmpty().isEmpty())
+    }
+
+    @Test
     fun exportOfMissingFileDiscardsTheTarget() {
         var discarded = false
         try {

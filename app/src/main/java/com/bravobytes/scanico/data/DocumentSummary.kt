@@ -11,6 +11,8 @@ data class DocumentSummary(
     val thumbnail: PdfThumbnail,
     /** Nombre y texto normalizados (ver [DocumentSearch.normalize]), para buscar. */
     val searchText: String = "",
+    /** false si el OCR no encontró texto en ninguna hoja (por ejemplo, solo fotos). */
+    val hasContent: Boolean = true,
     /** false: alguna hoja quedó sin reconocer y se puede reintentar. */
     val hasText: Boolean = true,
 )

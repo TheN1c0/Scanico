@@ -14,6 +14,8 @@ import com.bravobytes.scanico.data.pdf.PdfRasterizer
 import com.bravobytes.scanico.data.pdf.PdfThumbnail
 import com.bravobytes.scanico.data.pdf.ScanicoPdfReader
 import com.bravobytes.scanico.data.pdf.StoredPage
+import com.bravobytes.scanico.data.word.Paragraphs
+import com.bravobytes.scanico.data.word.WordBuilder
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -48,6 +50,7 @@ class DocumentRepository(
                 thumbnail = PdfThumbnail(files.file(it.id), it.updatedAt),
                 hasText = it.hasText,
                 searchText = DocumentSearch.normalize(it.name) + "\n" + it.textContent,
+                hasContent = it.textContent.isNotBlank(),
             )
         }
     }.flowOn(Dispatchers.Default)
@@ -71,6 +74,26 @@ class DocumentRepository(
     suspend fun export(id: String, target: Uri) = withContext(Dispatchers.IO) {
         export(id, write = { content.write(it, target) }, discard = { content.delete(target) })
     }
+
+    /** Igual que [export], pero como .docx con el texto reconocido, una página por hoja. */
+    suspend fun exportWord(id: String, target: Uri) = withContext(Dispatchers.IO) {
+        exportWord(id, write = { content.write(it, target) }, discard = { content.delete(target) })
+    }
+
+    internal fun exportWord(id: String, write: (File) -> Unit, discard: () -> Unit) = export(
+        id,
+        write = { pdf ->
+            files.withWorkDir { work ->
+                val pages = ScanicoPdfReader.read(pdf).map { page ->
+                    page.textLayer?.let { Paragraphs.from(PdfBuilder.layerLines(it)) }.orEmpty()
+                }
+                val docx = File(work, "documento.docx")
+                docx.outputStream().buffered().use { WordBuilder.write(pages, it) }
+                write(docx)
+            }
+        },
+        discard = discard,
+    )
 
     /** Borra un archivo creado para exportar que no se va a llenar. */
     suspend fun discardExport(target: Uri) = withContext(Dispatchers.IO) { content.delete(target) }

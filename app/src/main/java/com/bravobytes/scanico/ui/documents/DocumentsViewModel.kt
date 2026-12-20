@@ -166,8 +166,27 @@ class DocumentsViewModel(
         return DocumentNames.fileName(document.name)
     }
 
+    /** Igual que [startExport]. Sin texto reconocido no hay nada que guardar: avisa y devuelve null. */
+    fun startWordExport(document: DocumentSummary): String? {
+        val problem = when {
+            !document.hasText -> R.string.error_word_text_missing
+            !document.hasContent -> R.string.error_word_no_text
+            else -> null
+        }
+        if (problem != null) {
+            onError(problem)
+            return null
+        }
+        savedState[EXPORTING] = document.id
+        return DocumentNames.fileName(document.name, "docx")
+    }
+
     /** Resultado del selector: [target] es el archivo creado, o null si se canceló. */
-    fun export(target: Uri?) {
+    fun export(target: Uri?) = export(target) { id, uri -> repository.export(id, uri) }
+
+    fun exportWord(target: Uri?) = export(target) { id, uri -> repository.exportWord(id, uri) }
+
+    private fun export(target: Uri?, write: suspend (id: String, target: Uri) -> Unit) {
         val id = savedState.remove<String>(EXPORTING)
         if (target == null) return
         runAction(R.string.error_export_failed) {
@@ -176,7 +195,7 @@ class DocumentsViewModel(
                 repository.discardExport(target)
                 onError(R.string.error_action_failed)
             } else {
-                repository.export(id, target)
+                write(id, target)
                 _state.update { it.copy(message = R.string.exported) }
             }
         }

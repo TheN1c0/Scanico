@@ -13,6 +13,9 @@ import java.util.Locale
  */
 class PdfPage(val jpeg: () -> ByteArray, val text: PageText? = null, val textLayer: String? = null)
 
+/** Renglón de una capa de texto, en puntos desde la esquina inferior izquierda de la hoja. [size] es su alto. */
+data class LayerLine(val text: String, val left: Float, val right: Float, val baseline: Float, val size: Float)
+
 /**
  * Arma un PDF con una página por JPEG. Cada JPEG se incrusta tal cual (filtro DCTDecode),
  * sin recomprimir: el PDF pesa casi lo mismo que las imágenes.
@@ -129,21 +132,37 @@ object PdfBuilder {
     }
 
     /**
-     * Texto plano de una capa escrita por [textLayer]: cada "Tf" empieza un renglón y cada "Tj" es una
-     * palabra. Sirve para buscar en hojas copiadas de otro PDF de scanico sin repetir el OCR.
+     * Texto plano de una capa escrita por [textLayer]. Sirve para buscar en hojas copiadas de otro
+     * PDF de scanico sin repetir el OCR.
      */
-    fun layerText(layer: String): String {
-        val lines = mutableListOf<MutableList<String>>()
+    fun layerText(layer: String): String = layerLines(layer).joinToString("\n") { it.text }
+
+    private val fontOp = Regex("""^/F0 ([\d.]+) Tf$""")
+    private val wordOp = Regex("""^([\d.]+) Tz 1 0 0 1 (-?[\d.]+) (-?[\d.]+) Tm \((.*)\) Tj$""")
+
+    /** Los renglones de una capa escrita por [textLayer]: cada "Tf" empieza uno y cada "Tj" es una palabra. */
+    fun layerLines(layer: String): List<LayerLine> {
+        val lines = mutableListOf<LayerLine>()
+        var size = 0f
+        var newLine = true
         for (op in layer.lineSequence()) {
-            when {
-                op.endsWith(" Tf") -> lines += mutableListOf<String>()
-                op.endsWith(") Tj") -> {
-                    val start = op.indexOf(" Tm (")
-                    if (start >= 0) lines.lastOrNull()?.add(decodeLiteral(op.substring(start + 5, op.length - 4)).trimEnd())
-                }
+            fontOp.find(op)?.let {
+                size = it.groupValues[1].toFloat()
+                newLine = true
             }
+            val (stretch, x, y, literal) = wordOp.find(op)?.destructured ?: continue
+            val word = decodeLiteral(literal).trimEnd()
+            val left = x.toFloat()
+            val right = left + stretch.toFloat() / 100f * word.length * GLYPH_WIDTH * size
+            if (newLine) {
+                lines += LayerLine(word, left, right, y.toFloat(), size)
+            } else {
+                val line = lines.removeAt(lines.lastIndex)
+                lines += line.copy(text = line.text + " " + word, right = right)
+            }
+            newLine = false
         }
-        return lines.filter { it.isNotEmpty() }.joinToString("\n") { it.joinToString(" ") }
+        return lines
     }
 
     /** Deshace los escapes de [appendPdfByte] y vuelve de WinAnsi a texto. */

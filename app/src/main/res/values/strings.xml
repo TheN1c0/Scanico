@@ -47,6 +47,7 @@
     <string name="edit_pages">Editar hojas</string>
     <string name="export">Guardar copia en…</string>
     <string name="exported">Copia guardada</string>
+    <string name="export_word">Guardar como Word…</string>
     <string name="save_images">Guardar como imágenes</string>
     <string name="saved_to_gallery">Imágenes guardadas en la galería, en el álbum scanico</string>
     <string name="merge">Unir</string>
@@ -76,6 +77,8 @@
     <string name="error_file_missing">No se encontró el archivo de este documento.</string>
     <string name="error_no_space">No queda espacio suficiente. Libera espacio e inténtalo de nuevo.</string>
     <string name="error_export_failed">No se pudo guardar la copia. Inténtalo de nuevo o elige otra carpeta.</string>
+    <string name="error_word_text_missing">A este documento le falta texto por reconocer. Usa primero «Reconocer texto».</string>
+    <string name="error_word_no_text">Este documento no tiene texto para pasar a Word.</string>
     <string name="error_gallery_failed">No se pudieron guardar las imágenes en la galería. Inténtalo de nuevo.</string>
     <string name="error_no_file_picker">Este teléfono no tiene una app de archivos para elegir dónde buscar o guardar.</string>
     <string name="error_text_not_recognized">No se pudo reconocer el texto de algunas hojas. El documento sigue guardado.</string>

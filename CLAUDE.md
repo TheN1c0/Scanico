@@ -101,6 +101,13 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
   - Guarda el documento completo; no se puede elegir una sola hoja.
   - 54 pruebas unitarias.
 
+- **Versión 1.1, PDF a Word** (probado en el emulador y abierto con Word el 20-12-2026, **falta probarlo en el teléfono**):
+  - "Guardar como Word…" en el menú ⋮: .docx con el texto reconocido, una página por hoja, sin imágenes ni formato. Usa el mismo selector que "Guardar copia en…".
+  - `data/word/`: `WordBuilder` escribe el .docx a mano (zip + XML, sin librerías). `Paragraphs` junta los renglones del OCR en párrafos por posición y devuelve los montos a su fila (tabulación). Es aproximado: ante la duda, renglón aparte.
+  - El texto sale de la capa invisible (`PdfBuilder.layerLines`); no se repite el OCR. Los errores del OCR pasan tal cual ("llaves" → "Ilaves", "Ñuñoa" → "Nuñoa").
+  - Si falta reconocer texto o no hay texto, avisa y no abre el selector.
+  - 61 pruebas unitarias.
+
 ### Decisiones
 - **Versiones:** AGP 9.5.3 (Kotlin integrado, sin plugin `kotlin-android`), Kotlin 2.5.0, KSP 2.3.15, Compose BOM 2026.12.00, Room 2.8.5 (la 3.x está en alfa), ML Kit Document Scanner 16.0.0, ML Kit Text Recognition 16.0.1 (incluido, no el de Play Services), JUnit 4.13.2 (solo pruebas).
 - **compileSdk 37.2** (lo exigen core-ktx 1.19.1 y Compose), **targetSdk 36**, minSdk 26.
@@ -115,6 +122,6 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
 - Si Android mata el proceso en el editor, al volver se reimportan los PDF de la ruta (el permiso del Uri puede haber caducado → mensaje de error); las hojas agregadas dentro del editor se pierden.
 
 ### Próximo paso
-**1.1:** imagen → PDF y PDF → imagen ya tienen commit; falta confirmar la prueba en el teléfono. Sigue PDF → Word (`PLAN.md`, sección "Después de la 1.0").
+**1.1:** las cuatro funciones están hechas. Falta confirmar en el teléfono imagen → PDF, PDF → imagen y PDF → Word, y después pasar la rama a `master`.
 
 **Etapa 8 (publicar en Play) en pausa:** no hay presupuesto para la cuenta de desarrollador (19-12-2026). Antes de publicar, confirmar lo que no quedó registrado en la etapa 7: documento de 20 páginas (tiempo y memoria) y prueba en el teléfono de ella.

@@ -21,7 +21,7 @@ object DocumentNames {
     private val forbiddenInFileName = Regex("""[\\/:*?"<>|\u0000-\u001F]""")
 
     /** Nombre de archivo válido en Android, Windows y apps de destino: "Documento 15-12-2026 14-30.pdf". */
-    fun fileName(name: String): String = baseName(name) + ".pdf"
+    fun fileName(name: String, extension: String = "pdf"): String = baseName(name) + ".$extension"
 
     /**
      * Nombre de la imagen de la hoja [index] (desde 0): "Boleta - 03.jpg", o "Boleta.jpg" si hay una sola.

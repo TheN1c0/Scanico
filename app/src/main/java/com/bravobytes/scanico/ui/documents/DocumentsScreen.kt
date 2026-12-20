@@ -71,6 +71,7 @@ import com.bravobytes.scanico.data.DocumentNames
 import com.bravobytes.scanico.data.DocumentSummary
 import com.bravobytes.scanico.data.SaveProgress
 import com.bravobytes.scanico.data.scanner.DocumentScanner
+import com.bravobytes.scanico.data.word.WordBuilder
 import com.bravobytes.scanico.ui.components.FileActionEffect
 import com.bravobytes.scanico.ui.components.ImportButton
 import com.bravobytes.scanico.ui.components.ImportPickers
@@ -125,12 +126,23 @@ fun DocumentsScreen(
 
     // El selector del sistema crea el archivo donde la usuaria elija (Descargas, Drive, USB…):
     // no hace falta ningún permiso de almacenamiento.
-    val exportLauncher = rememberLauncherForActivityResult(CreateDocument(PDF), viewModel::export)
+    val exportLauncher = rememberLauncherForActivityResult(CreateDocument(PDF)) { viewModel.export(it) }
 
     fun export(doc: DocumentSummary) = try {
         exportLauncher.launch(viewModel.startExport(doc))
     } catch (_: ActivityNotFoundException) {
         viewModel.onError(R.string.error_no_file_picker)
+    }
+
+    val wordLauncher = rememberLauncherForActivityResult(CreateDocument(WordBuilder.MIME)) { viewModel.exportWord(it) }
+
+    fun exportWord(doc: DocumentSummary) {
+        val fileName = viewModel.startWordExport(doc) ?: return
+        try {
+            wordLauncher.launch(fileName)
+        } catch (_: ActivityNotFoundException) {
+            viewModel.onError(R.string.error_no_file_picker)
+        }
     }
 
     fun startScan() {
@@ -246,6 +258,7 @@ fun DocumentsScreen(
                         onShare = viewModel::share,
                         canAct = state.saving == null,
                         onExport = ::export,
+                        onExportWord = ::exportWord,
                         onSaveImages = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) viewModel::saveToGallery else null,
                         onRecognize = viewModel::recognizeText,
                         onEditPages = { doc -> onOpenEditor(EditorRoute(documentIds = listOf(doc.id), replace = true)) },
@@ -342,6 +355,7 @@ private fun DocumentList(
     onSelect: (DocumentSummary) -> Unit,
     onShare: (DocumentSummary) -> Unit,
     onExport: (DocumentSummary) -> Unit,
+    onExportWord: (DocumentSummary) -> Unit,
     /** null si este Android no permite guardar en la galería sin permisos (antes de Android 10). */
     onSaveImages: ((DocumentSummary) -> Unit)?,
     onRecognize: (DocumentSummary) -> Unit,
@@ -371,6 +385,7 @@ private fun DocumentList(
                             onRecognize = if (doc.hasText) null else ({ onRecognize(doc) }),
                             onShare = { onShare(doc) },
                             onExport = { onExport(doc) },
+                            onExportWord = { onExportWord(doc) },
                             onSaveImages = onSaveImages?.let { save -> { save(doc) } },
                             onEditPages = { onEditPages(doc) },
                             onRename = { onRename(doc) },
@@ -398,6 +413,7 @@ private fun ActionsMenu(
     onRecognize: (() -> Unit)?,
     onShare: () -> Unit,
     onExport: () -> Unit,
+    onExportWord: () -> Unit,
     onSaveImages: (() -> Unit)?,
     onEditPages: () -> Unit,
     onRename: () -> Unit,
@@ -411,6 +427,7 @@ private fun ActionsMenu(
         DropdownMenu(expanded = expanded, onDismissRequest = { expanded = false }) {
             DropdownMenuItem(text = { Text(stringResource(R.string.share)) }, onClick = { expanded = false; onShare() })
             DropdownMenuItem(text = { Text(stringResource(R.string.export)) }, onClick = { expanded = false; onExport() })
+            DropdownMenuItem(text = { Text(stringResource(R.string.export_word)) }, onClick = { expanded = false; onExportWord() })
             if (onSaveImages != null) {
                 DropdownMenuItem(text = { Text(stringResource(R.string.save_images)) }, onClick = { expanded = false; onSaveImages() })
             }
