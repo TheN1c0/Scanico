@@ -7,10 +7,11 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
 - Java de la terminal es 11: compilar con el de Android Studio.
   PowerShell: `$env:JAVA_HOME="C:\Program Files\Android\Android Studio\jbr"; .\gradlew.bat testDebugUnitTest assembleDebug`
 - No hay cable USB: copiar `app/build/outputs/apk/debug/app-debug.apk` al Escritorio como `scanico-debug.apk`.
+- Para mandar el APK al celular por Remote Control (límite 30 MB), solo arm64: `.\gradlew.bat assembleDebug "-Pandroid.injected.build.abi=arm64-v8a" "-Pandroid.injected.testOnly=false"` → `app/build/intermediates/apk/debug/app-debug.apk`.
 - Revisar permisos del APK: `aapt2 dump permissions` (build-tools 35.0.0). No debe aparecer `INTERNET`.
 - sdkmanager nuevo usa barra: `platforms/android-37.2`, no `platforms;android-37.2`.
 
-## Estado actual (19-12-2026, etapa 7 cerrada)
+## Estado actual (19-12-2026, versión 1.1 en curso, rama `version-1.1`)
 
 ### Hecho
 - **Etapa 0** (commit `fea7d9c`): proyecto base, package `com.bravobytes.scanico`, Version Catalog, tema M3, `AppContainer`, wrapper Gradle 9.9.4.
@@ -77,13 +78,21 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
   - Calidad de imagen: se queda el filtro del escáner de ML Kit, sin filtros propios (decisión del 19-12-2026).
   - 45 pruebas unitarias.
 
+- **Versión 1.1, visor de PDF** (probado en el teléfono el 19-12-2026):
+  - Tocar un documento abre `ui/viewer/` (`ViewerRoute`): una hoja por pantalla (`HorizontalPager`), deslizar cambia de hoja, pellizco o doble toque acerca (hasta 5x). Con la hoja acercada, arrastrar la mueve y no cambia de hoja.
+  - Dibuja con `PdfThumbnail` + Coil a 3000 px máx. (~25 MB por hoja A4). `Zoom` es la matemática pura, con pruebas.
+  - Compartir y "Abrir con otra app" (el visor externo de antes) van en el visor; `FileActionEffect` es común con la lista.
+  - Solo muestra documentos de scanico. Sin selección de texto ni búsqueda dentro de la hoja.
+  - Para simular un doble toque con `adb`: pausa de ~100 ms entre toques (con menos de 40 ms Android lo ignora).
+  - 49 pruebas unitarias.
+
 ### Decisiones
 - **Versiones:** AGP 9.5.3 (Kotlin integrado, sin plugin `kotlin-android`), Kotlin 2.5.0, KSP 2.3.15, Compose BOM 2026.12.00, Room 2.8.5 (la 3.x está en alfa), ML Kit Document Scanner 16.0.0, ML Kit Text Recognition 16.0.1 (incluido, no el de Play Services), JUnit 4.13.2 (solo pruebas).
 - **compileSdk 37.2** (lo exigen core-ktx 1.19.1 y Compose), **targetSdk 36**, minSdk 26.
 - **Sin PdfBox-Android por ahora:** última versión de enero de 2023, sin mantenimiento real. Se usa `PdfBuilder` propio.
 - **Unir PDFs:** sin PdfBox (PdfBox-Android abandonado; Apache PDFBox 3 usa `java.awt`). Los PDF externos se convierten a imagen + OCR: se pierden vectores, enlaces y formularios. Si hace falta conservarlos, prototipo con PDFBox 3.
 - **Permisos:** ML Kit (`datatransport`, telemetría) agrega `INTERNET` y `ACCESS_NETWORK_STATE`; se quitan con `tools:node="remove"` en el manifest.
-- Commits directos a `master`, solo después de probar en el teléfono.
+- Commits solo después de probar en el teléfono. Desde la 1.1, cada versión va en su rama (`version-1.1`) y `master` queda en lo último terminado.
 
 ### Pendiente / riesgos conocidos
 - Si la app se cierra durante el guardado, se cancela (sin basura, pero se pierde ese escaneo). Si pasa en la práctica: WorkManager.
@@ -91,6 +100,6 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
 - Si Android mata el proceso en el editor, al volver se reimportan los PDF de la ruta (el permiso del Uri puede haber caducado → mensaje de error); las hojas agregadas dentro del editor se pierden.
 
 ### Próximo paso
-**Etapa 8:** publicación (ver `PLAN.md`). Antes de publicar, confirmar lo que no quedó registrado en la etapa 7: documento de 20 páginas (tiempo y memoria) y prueba en el teléfono de ella.
+**1.1:** visor terminado. Sigue imagen → PDF (`PLAN.md`, sección "Después de la 1.0").
 
-Ideas para después de la 1.0 (visor, imágenes ↔ PDF, Word): `PLAN.md`, sección "Después de la 1.0".
+**Etapa 8 (publicar en Play) en pausa:** no hay presupuesto para la cuenta de desarrollador (19-12-2026). Antes de publicar, confirmar lo que no quedó registrado en la etapa 7: documento de 20 páginas (tiempo y memoria) y prueba en el teléfono de ella.

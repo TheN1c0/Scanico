@@ -166,13 +166,13 @@ class DocumentRepositoryTest {
         repo.save("Documento 15-12-2026 14:30", listOf({ jpeg }))
         val doc = repo.documents.first().single()
 
-        val copy = repo.fileToShare(doc)
+        val copy = repo.fileToShare(doc.id, doc.name)
         assertEquals("Documento 15-12-2026 14-30.pdf", copy.name)
         assertTrue(copy.path.startsWith(File(tmp.root, "cache/shared").path))
         assertEquals(doc.thumbnail.file.readBytes().toList(), copy.readBytes().toList())
 
         // Dos documentos con el mismo nombre no se pisan.
-        assertNotEquals(copy, repo.fileToShare(doc))
+        assertNotEquals(copy, repo.fileToShare(doc.id, doc.name))
     }
 
     @Test(expected = FileNotFoundException::class)
@@ -181,7 +181,7 @@ class DocumentRepositoryTest {
         repo.save("Perdido", listOf({ jpeg }))
         val doc = repo.documents.first().single()
         doc.thumbnail.file.delete()
-        repo.fileToShare(doc)
+        repo.fileToShare(doc.id, doc.name)
     }
 
     @Test

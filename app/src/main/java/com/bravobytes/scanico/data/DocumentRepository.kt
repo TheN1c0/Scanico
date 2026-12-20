@@ -53,8 +53,8 @@ class DocumentRepository(
     }
 
     /** Copia con el nombre del documento, lista para abrir o compartir. FileNotFoundException si falta el PDF. */
-    suspend fun fileToShare(document: DocumentSummary): File = withContext(Dispatchers.IO) {
-        files.copyForSharing(document.id, DocumentNames.fileName(document.name))
+    suspend fun fileToShare(id: String, name: String): File = withContext(Dispatchers.IO) {
+        files.copyForSharing(id, DocumentNames.fileName(name))
     }
 
     /**

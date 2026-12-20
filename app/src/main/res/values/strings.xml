@@ -62,6 +62,10 @@
     <string name="move_before">Mover antes</string>
     <string name="move_after">Mover después</string>
 
+    <string name="page_of">Hoja %1$d de %2$d</string>
+    <string name="open_with">Abrir con otra app</string>
+    <string name="error_page_unreadable">No se pudo mostrar esta hoja.</string>
+
     <string name="error_pdf_protected">Ese PDF tiene contraseña y no se puede abrir. Guarda una copia sin contraseña e inténtalo de nuevo.</string>
     <string name="error_pdf_unreadable">No se pudo abrir ese PDF. Puede estar dañado o ya no estar disponible.</string>
     <string name="error_no_pdf_app">No hay ninguna app para abrir PDF. Instala un visor de PDF, por ejemplo Google Drive.</string>

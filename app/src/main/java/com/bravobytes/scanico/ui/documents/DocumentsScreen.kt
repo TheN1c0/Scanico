@@ -2,9 +2,6 @@ package com.bravobytes.scanico.ui.documents
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
-import android.content.ClipData
-import android.content.Context
-import android.content.Intent
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
 import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
@@ -27,7 +24,6 @@ import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.res.painterResource
-import androidx.core.content.FileProvider
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
@@ -76,6 +72,7 @@ import com.bravobytes.scanico.data.DocumentNames
 import com.bravobytes.scanico.data.DocumentSummary
 import com.bravobytes.scanico.data.SaveProgress
 import com.bravobytes.scanico.data.scanner.DocumentScanner
+import com.bravobytes.scanico.ui.components.FileActionEffect
 import com.bravobytes.scanico.ui.components.NameDialog
 import com.bravobytes.scanico.ui.navigation.EditorRoute
 import com.bravobytes.scanico.ui.components.SavingProgress
@@ -86,12 +83,13 @@ import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
 
 /**
- * Lista de documentos. [onOpenEditor] abre la pantalla de hojas (unir, editar) desde un toque;
+ * Lista de documentos. [onOpenDocument] abre el visor. [onOpenEditor] abre la pantalla de hojas (unir, editar) desde un toque;
  * [onImport] la abre con los PDF elegidos en el selector de archivos.
  * [externalMessage] es un mensaje que dejó esa pantalla al cerrarse.
  */
 @Composable
 fun DocumentsScreen(
+    onOpenDocument: (id: String) -> Unit,
     onOpenEditor: (EditorRoute) -> Unit,
     onImport: (EditorRoute) -> Unit,
     externalMessage: Int?,
@@ -197,16 +195,7 @@ fun DocumentsScreen(
         )
     }
 
-    state.fileAction?.let { action ->
-        LaunchedEffect(action) {
-            try {
-                context.startActivity(fileIntent(context, action))
-            } catch (_: ActivityNotFoundException) {
-                viewModel.onError(R.string.error_no_pdf_app)
-            }
-            viewModel.fileActionHandled()
-        }
-    }
+    FileActionEffect(state.fileAction, onError = viewModel::onError, onHandled = viewModel::fileActionHandled)
 
     val list = documents
     val isEmpty = list != null && list.isEmpty()
@@ -254,7 +243,7 @@ fun DocumentsScreen(
                     if (found.isEmpty()) NoResults(query) else DocumentList(
                         documents = found,
                         selected = state.selected,
-                        onOpen = { doc -> if (state.selected.isEmpty()) viewModel.open(doc) else viewModel.toggleSelection(doc.id) },
+                        onOpen = { doc -> if (state.selected.isEmpty()) onOpenDocument(doc.id) else viewModel.toggleSelection(doc.id) },
                         onSelect = { doc -> viewModel.toggleSelection(doc.id) },
                         onShare = viewModel::share,
                         canAct = state.saving == null,
@@ -341,23 +330,6 @@ private fun EmptyState(canScan: Boolean, onScan: () -> Unit, onImport: () -> Uni
         OutlinedButton(onClick = onImport, enabled = canScan) {
             Text(stringResource(R.string.import_pdf))
         }
-    }
-}
-
-/** Abrir con el visor de PDF del teléfono, o compartir con el selector del sistema. */
-private fun fileIntent(context: Context, action: FileAction): Intent {
-    val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", action.file)
-    return if (action.share) {
-        val send = Intent(Intent.ACTION_SEND)
-            .setType(PDF)
-            .putExtra(Intent.EXTRA_STREAM, uri)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-        send.clipData = ClipData.newRawUri(action.file.name, uri) // muestra el nombre en el selector
-        Intent.createChooser(send, context.getString(R.string.share_title))
-    } else {
-        Intent(Intent.ACTION_VIEW)
-            .setDataAndType(uri, PDF)
-            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 }
 

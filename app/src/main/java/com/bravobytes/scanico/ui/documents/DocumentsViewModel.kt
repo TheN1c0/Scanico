@@ -17,6 +17,7 @@ import com.bravobytes.scanico.data.DocumentRepository
 import com.bravobytes.scanico.data.DocumentSearch
 import com.bravobytes.scanico.data.DocumentSummary
 import com.bravobytes.scanico.data.SaveProgress
+import com.bravobytes.scanico.ui.components.FileAction
 import com.bravobytes.scanico.ui.components.isNoSpace
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -29,7 +30,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.io.File
 import java.io.FileNotFoundException
 
 data class DocumentsUiState(
@@ -46,13 +46,11 @@ data class DocumentsUiState(
     val renaming: DocumentSummary? = null,
     /** Documento con la confirmación de borrado abierta. */
     val deleting: DocumentSummary? = null,
-    /** Copia lista para que la UI la abra o comparta con otra app. */
+    /** Copia lista para que la UI la comparta con otra app. */
     val fileAction: FileAction? = null,
     /** Documentos seleccionados para unir, en el orden en que se marcaron. */
     val selected: List<String> = emptyList(),
 )
-
-data class FileAction(val file: File, val share: Boolean)
 
 class DocumentsViewModel(
     private val repository: DocumentRepository,
@@ -135,16 +133,12 @@ class DocumentsViewModel(
         }
     }
 
-    fun open(document: DocumentSummary) = prepareFile(document, share = false)
-
-    fun share(document: DocumentSummary) = prepareFile(document, share = true)
+    fun share(document: DocumentSummary) = runAction {
+        val file = repository.fileToShare(document.id, document.name)
+        _state.update { it.copy(fileAction = FileAction(file, share = true)) }
+    }
 
     fun fileActionHandled() = _state.update { it.copy(fileAction = null) }
-
-    private fun prepareFile(document: DocumentSummary, share: Boolean) = runAction {
-        val file = repository.fileToShare(document)
-        _state.update { it.copy(fileAction = FileAction(file, share)) }
-    }
 
     /**
      * Recuerda qué documento se exporta mientras el selector de carpeta está abierto (en
