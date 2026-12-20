@@ -41,7 +41,9 @@
     <string name="text_missing">Falta reconocer texto</string>
     <string name="text_recognized">Texto reconocido</string>
 
-    <string name="import_pdf">Importar PDF</string>
+    <string name="import_label">Importar</string>
+    <string name="import_photos">Fotos</string>
+    <string name="import_pdf">PDF</string>
     <string name="edit_pages">Editar hojas</string>
     <string name="export">Guardar copia en…</string>
     <string name="exported">Copia guardada</string>
@@ -54,8 +56,7 @@
     <string name="editor_title_edit">Editar hojas</string>
     <string name="editor_title_merge">Unir documentos</string>
     <string name="editor_title_new">Nuevo documento</string>
-    <string name="editor_empty">Aún no hay hojas. Escanea o agrega un PDF.</string>
-    <string name="add_pdf">Agregar PDF</string>
+    <string name="editor_empty">Aún no hay hojas. Escanea o importa fotos o un PDF.</string>
     <string name="opening_pdf">Abriendo…</string>
     <string name="back">Volver</string>
     <string name="page_number">Hoja %1$d</string>
@@ -68,6 +69,7 @@
 
     <string name="error_pdf_protected">Ese PDF tiene contraseña y no se puede abrir. Guarda una copia sin contraseña e inténtalo de nuevo.</string>
     <string name="error_pdf_unreadable">No se pudo abrir ese PDF. Puede estar dañado o ya no estar disponible.</string>
+    <string name="error_photo_unreadable">No se pudo abrir una de las fotos. Puede estar dañada o ya no estar disponible.</string>
     <string name="error_no_pdf_app">No hay ninguna app para abrir PDF. Instala un visor de PDF, por ejemplo Google Drive.</string>
     <string name="error_file_missing">No se encontró el archivo de este documento.</string>
     <string name="error_no_space">No queda espacio suficiente. Libera espacio e inténtalo de nuevo.</string>

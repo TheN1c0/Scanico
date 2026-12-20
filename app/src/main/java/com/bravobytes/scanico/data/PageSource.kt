@@ -10,7 +10,7 @@ sealed interface PageSource {
      */
     data class Pdf(val file: File, val index: Int) : PageSource
 
-    /** Imagen JPEG recién escaneada. [key] la identifica (su Uri). */
+    /** Imagen JPEG recién escaneada o foto importada. [key] la identifica (su Uri o su ruta). */
     class Jpeg(val key: String, val read: () -> ByteArray) : PageSource
 }
 

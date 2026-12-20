@@ -77,6 +77,7 @@ class DocumentRepositoryTest {
         dao: DocumentDao,
         recognizer: TextRecognizer = noText,
         rasterizer: PdfRasterizer = FakeRasterizer(),
+        photos: PhotoConverter = PhotoConverter { jpeg },
         clock: () -> Long = { 42L },
     ) = DocumentRepository(
         dao,
@@ -84,6 +85,7 @@ class DocumentRepositoryTest {
         content = FakeContent(),
         recognizer = recognizer,
         rasterizer = rasterizer,
+        photos = photos,
         clock = clock,
     )
 
@@ -389,6 +391,31 @@ class DocumentRepositoryTest {
         } catch (_: SecurityException) {
         }
         assertEquals(1, File(tmp.root, "cache/imports").listFiles()!!.size) // la copia fallida se borró
+    }
+
+    @Test
+    fun importedPhotoBecomesAJpegPage() = runBlocking {
+        val dao = FakeDao()
+        val repo = repo(dao, recognizer = CountingRecognizer(), photos = { if (it.readText() == "png") jpeg else error("otro archivo") })
+
+        val photo = repo.importPhoto { it.writeText("png") }
+        assertEquals(listOf(photo), File(tmp.root, "cache/imports").listFiles()!!.toList()) // sin la copia original
+        repo.saveNew("Fotos", listOf(PageSource.Jpeg(photo.path) { photo.readBytes() }))
+
+        assertEquals(1, dao.rows.single().pageCount)
+        assertEquals("hoja 1", dao.rows.single().textContent)
+    }
+
+    @Test
+    fun unreadablePhotoLeavesNothing() {
+        for (failure in listOf(java.io.IOException("dañada"), OutOfMemoryError())) {
+            try {
+                repo(FakeDao(), photos = { throw failure }).importPhoto { it.writeText("x") }
+                fail("debía fallar")
+            } catch (_: java.io.IOException) {
+            }
+            assertTrue(File(tmp.root, "cache/imports").listFiles()!!.isEmpty())
+        }
     }
 
     @Test

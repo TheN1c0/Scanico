@@ -6,6 +6,7 @@ import android.provider.DocumentsContract
 import android.provider.OpenableColumns
 import android.util.Log
 import androidx.room.Room
+import com.bravobytes.scanico.data.AndroidPhotoConverter
 import com.bravobytes.scanico.data.ContentFiles
 import com.bravobytes.scanico.data.DocumentRepository
 import com.bravobytes.scanico.data.db.ScanicoDatabase
@@ -63,5 +64,6 @@ class AppContainer(context: Context) {
         content = content,
         recognizer = MlKitTextRecognizer(),
         rasterizer = AndroidPdfRasterizer(),
+        photos = AndroidPhotoConverter(),
     )
 }

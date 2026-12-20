@@ -86,6 +86,14 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
   - Para simular un doble toque con `adb`: pausa de ~100 ms entre toques (con menos de 40 ms Android lo ignora).
   - 49 pruebas unitarias.
 
+- **Versión 1.1, imagen a PDF** (probado en el emulador el 19-12-2026, **falta probarlo en el teléfono**, incluido HEIC):
+  - "Importar" (lista, estado vacío y editor) abre un menú: Fotos o PDF. `ui/components/ImportButton.kt` tiene el botón y los selectores. Fotos usa `PickMultipleVisualMedia`, sin permisos, en el orden en que se tocan.
+  - Las fotos entran a la pantalla de hojas (`EditorRoute.photoUris`): una foto = una hoja.
+  - `PhotoConverter` (`data/`): toda foto se decodifica, se endereza (EXIF), se reduce a 3000 px y se recomprime en JPEG 85, sin EXIF (tampoco ubicación). `ImageDecoder` desde Android 9; en Android 8, `BitmapFactory` + `ExifInterface` (esa rama no se ha probado).
+  - Las copias van en `cache/imports/*.jpg`. Una foto que no se puede leer se salta, con aviso.
+  - Sin recorte ni corrección de perspectiva: para eso está el escáner.
+  - 51 pruebas unitarias.
+
 ### Decisiones
 - **Versiones:** AGP 9.5.3 (Kotlin integrado, sin plugin `kotlin-android`), Kotlin 2.5.0, KSP 2.3.15, Compose BOM 2026.12.00, Room 2.8.5 (la 3.x está en alfa), ML Kit Document Scanner 16.0.0, ML Kit Text Recognition 16.0.1 (incluido, no el de Play Services), JUnit 4.13.2 (solo pruebas).
 - **compileSdk 37.2** (lo exigen core-ktx 1.19.1 y Compose), **targetSdk 36**, minSdk 26.
@@ -100,6 +108,6 @@ El plan completo y las reglas de trabajo están en [PLAN.md](PLAN.md). Léelo an
 - Si Android mata el proceso en el editor, al volver se reimportan los PDF de la ruta (el permiso del Uri puede haber caducado → mensaje de error); las hojas agregadas dentro del editor se pierden.
 
 ### Próximo paso
-**1.1:** visor terminado. Sigue imagen → PDF (`PLAN.md`, sección "Después de la 1.0").
+**1.1:** probar imagen → PDF en el teléfono y hacer commit. Sigue PDF → imagen (`PLAN.md`, sección "Después de la 1.0").
 
 **Etapa 8 (publicar en Play) en pausa:** no hay presupuesto para la cuenta de desarrollador (19-12-2026). Antes de publicar, confirmar lo que no quedó registrado en la etapa 7: documento de 20 páginas (tiempo y memoria) y prueba en el teléfono de ella.

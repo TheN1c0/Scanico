@@ -23,12 +23,13 @@ data class ViewerRoute(val documentId: String)
 
 /**
  * Pantalla de hojas. Con [replace] edita el único documento de [documentIds]; si no, arma un
- * documento nuevo con las hojas de [documentIds] (unir) y de [pdfUris] (importar).
+ * documento nuevo con las hojas de [documentIds] (unir) y de [pdfUris] y [photoUris] (importar).
  */
 @Serializable
 data class EditorRoute(
     val documentIds: List<String> = emptyList(),
     val pdfUris: List<String> = emptyList(),
+    val photoUris: List<String> = emptyList(),
     val replace: Boolean = false,
 )
 

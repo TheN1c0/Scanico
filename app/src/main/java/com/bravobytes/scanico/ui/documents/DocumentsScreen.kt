@@ -4,11 +4,9 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import androidx.activity.compose.BackHandler
 import androidx.activity.result.contract.ActivityResultContracts.CreateDocument
-import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material3.ListItemDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.OutlinedTextField
@@ -73,9 +71,12 @@ import com.bravobytes.scanico.data.DocumentSummary
 import com.bravobytes.scanico.data.SaveProgress
 import com.bravobytes.scanico.data.scanner.DocumentScanner
 import com.bravobytes.scanico.ui.components.FileActionEffect
+import com.bravobytes.scanico.ui.components.ImportButton
+import com.bravobytes.scanico.ui.components.ImportPickers
 import com.bravobytes.scanico.ui.components.NameDialog
 import com.bravobytes.scanico.ui.navigation.EditorRoute
 import com.bravobytes.scanico.ui.components.SavingProgress
+import com.bravobytes.scanico.ui.components.rememberImportPickers
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -84,7 +85,7 @@ import java.time.format.FormatStyle
 
 /**
  * Lista de documentos. [onOpenDocument] abre el visor. [onOpenEditor] abre la pantalla de hojas (unir, editar) desde un toque;
- * [onImport] la abre con los PDF elegidos en el selector de archivos.
+ * [onImport] la abre con los PDF o las fotos elegidos en el selector del sistema.
  * [externalMessage] es un mensaje que dejó esa pantalla al cerrarse.
  */
 @Composable
@@ -115,15 +116,11 @@ fun DocumentsScreen(
         }
     }
 
-    val importLauncher = rememberLauncherForActivityResult(OpenMultipleDocuments()) { uris ->
-        if (uris.isNotEmpty()) onImport(EditorRoute(pdfUris = uris.map { it.toString() }))
-    }
-
-    fun importPdf() = try {
-        importLauncher.launch(arrayOf(PDF))
-    } catch (_: ActivityNotFoundException) {
-        viewModel.onError(R.string.error_no_file_picker)
-    }
+    val pickers = rememberImportPickers(
+        onPhotos = { uris -> onImport(EditorRoute(photoUris = uris.map { it.toString() })) },
+        onPdfs = { uris -> onImport(EditorRoute(pdfUris = uris.map { it.toString() })) },
+        onError = viewModel::onError,
+    )
 
     // El selector del sistema crea el archivo donde la usuaria elija (Descargas, Drive, USB…):
     // no hace falta ningún permiso de almacenamiento.
@@ -220,7 +217,7 @@ fun DocumentsScreen(
                         style = MaterialTheme.typography.headlineSmall,
                         modifier = Modifier.weight(1f),
                     )
-                    if (!isEmpty) TextButton(onClick = ::importPdf) { Text(stringResource(R.string.import_pdf)) }
+                    if (!isEmpty) ImportButton(pickers, outlined = false)
                 }
             } else {
                 SelectionBar(
@@ -237,7 +234,7 @@ fun DocumentsScreen(
             val found = results
             when {
                 list == null || found == null -> Unit // cargando: un instante, sin parpadeo
-                list.isEmpty() -> EmptyState(canScan = state.saving == null, onScan = ::startScan, onImport = ::importPdf)
+                list.isEmpty() -> EmptyState(canScan = state.saving == null, onScan = ::startScan, pickers = pickers)
                 else -> {
                     SearchField(query = query, onQueryChange = viewModel::search)
                     if (found.isEmpty()) NoResults(query) else DocumentList(
@@ -311,7 +308,7 @@ private fun NoResults(query: String) {
 }
 
 @Composable
-private fun EmptyState(canScan: Boolean, onScan: () -> Unit, onImport: () -> Unit) {
+private fun EmptyState(canScan: Boolean, onScan: () -> Unit, pickers: ImportPickers) {
     Column(
         Modifier.fillMaxSize().padding(32.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
@@ -327,9 +324,7 @@ private fun EmptyState(canScan: Boolean, onScan: () -> Unit, onImport: () -> Uni
         Button(onClick = onScan, enabled = canScan, modifier = Modifier.padding(top = 8.dp)) {
             Text(stringResource(R.string.scan))
         }
-        OutlinedButton(onClick = onImport, enabled = canScan) {
-            Text(stringResource(R.string.import_pdf))
-        }
+        ImportButton(pickers, outlined = true, enabled = canScan)
     }
 }
 

@@ -1,7 +1,6 @@
 package com.bravobytes.scanico.ui.editor
 
 import android.app.Activity
-import android.content.ActivityNotFoundException
 import androidx.activity.compose.BackHandler
 import kotlinx.coroutines.flow.first
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -9,7 +8,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
-import androidx.activity.result.contract.ActivityResultContracts.OpenMultipleDocuments
 import androidx.activity.result.contract.ActivityResultContracts.StartIntentSenderForResult
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -56,12 +54,14 @@ import coil3.compose.AsyncImage
 import com.bravobytes.scanico.R
 import com.bravobytes.scanico.data.DocumentNames
 import com.bravobytes.scanico.data.scanner.DocumentScanner
+import com.bravobytes.scanico.ui.components.ImportButton
 import com.bravobytes.scanico.ui.components.NameDialog
 import com.bravobytes.scanico.ui.components.ProgressText
 import com.bravobytes.scanico.ui.components.SavingProgress
+import com.bravobytes.scanico.ui.components.rememberImportPickers
 import java.time.LocalDateTime
 
-/** Hojas de un documento en armado: cambiarlas de orden, agregar escaneadas o de un PDF, y guardar. */
+/** Hojas de un documento en armado: cambiarlas de orden, agregar escaneadas, fotos o de un PDF, y guardar. */
 @Composable
 fun EditorScreen(
     onClose: (message: Int?) -> Unit,
@@ -83,13 +83,11 @@ fun EditorScreen(
             else -> viewModel.onError(R.string.error_scan_failed)
         }
     }
-    val pdfLauncher = rememberLauncherForActivityResult(OpenMultipleDocuments()) { viewModel.addPdfs(it) }
-
-    fun addPdf() = try {
-        pdfLauncher.launch(arrayOf(PDF))
-    } catch (_: ActivityNotFoundException) {
-        viewModel.onError(R.string.error_no_file_picker)
-    }
+    val pickers = rememberImportPickers(
+        onPhotos = viewModel::addPhotos,
+        onPdfs = viewModel::addPdfs,
+        onError = viewModel::onError,
+    )
 
     fun startScan() {
         if (activity == null) return
@@ -189,13 +187,7 @@ fun EditorScreen(
                     OutlinedButton(onClick = ::startScan, enabled = !busy, modifier = Modifier.weight(1f)) {
                         Text(stringResource(R.string.scan))
                     }
-                    OutlinedButton(
-                        onClick = ::addPdf,
-                        enabled = !busy && !state.loading,
-                        modifier = Modifier.weight(1f),
-                    ) {
-                        Text(stringResource(R.string.add_pdf))
-                    }
+                    ImportButton(pickers, outlined = true, enabled = !busy && !state.loading, modifier = Modifier.weight(1f))
                 }
                 Button(
                     onClick = viewModel::save,
@@ -208,8 +200,6 @@ fun EditorScreen(
         }
     }
 }
-
-private const val PDF = "application/pdf"
 
 @Composable
 private fun PageCell(

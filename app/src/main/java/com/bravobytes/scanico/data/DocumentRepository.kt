@@ -30,6 +30,7 @@ class DocumentRepository(
     private val content: ContentFiles,
     private val recognizer: TextRecognizer,
     private val rasterizer: PdfRasterizer,
+    private val photos: PhotoConverter,
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     val documents: Flow<List<DocumentSummary>> = dao.observeAll().map { rows ->
@@ -129,6 +130,28 @@ class DocumentRepository(
         }
     }
 
+    /**
+     * Copia a la app una foto elegida por la usuaria, derecha y como JPEG. La original no se toca.
+     * IOException si no se puede leer.
+     */
+    suspend fun importPhoto(uri: Uri): File = withContext(Dispatchers.IO) { importPhoto { content.copy(uri, it) } }
+
+    internal fun importPhoto(copyTo: (File) -> Unit): File {
+        val original = files.newImportFile("foto")
+        val jpeg = files.newImportFile("jpg")
+        try {
+            copyTo(original)
+            jpeg.writeBytes(photos.toJpeg(original))
+            return jpeg
+        } catch (e: Throwable) {
+            jpeg.delete()
+            // Sin memoria para una imagen enorme: falla esa foto, no la app.
+            throw if (e is OutOfMemoryError) IOException("Sin memoria para la foto", e) else e
+        } finally {
+            original.delete()
+        }
+    }
+
     fun scannedPages(uris: List<Uri>): List<PageSource> =
         uris.map { uri -> PageSource.Jpeg(uri.toString()) { content.read(uri) } }
 
@@ -211,7 +234,7 @@ class DocumentRepository(
      * Cada hoja termina como JPEG + texto:
      * - de un PDF de scanico: se copian la imagen y la capa de texto (OCR solo si no tenía);
      * - de otro PDF: se dibuja como JPEG en [work] y pasa por el OCR;
-     * - escaneada: OCR.
+     * - escaneada o foto: OCR.
      */
     private suspend fun prepare(sources: List<PageSource>, work: File, onProgress: (SaveProgress) -> Unit): Prepared {
         val ownPdfs = HashMap<File, List<StoredPage>?>()

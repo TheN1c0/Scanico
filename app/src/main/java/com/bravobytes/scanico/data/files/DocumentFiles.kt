@@ -10,7 +10,7 @@ import java.util.UUID
 /**
  * Archivos de los documentos dentro del almacenamiento privado (root = filesDir).
  * Las copias para compartir van en cache/shared/, la única carpeta que ve el FileProvider.
- * cache/imports/ guarda los PDF que se están importando y cache/work/ las hojas dibujadas al guardar.
+ * cache/imports/ guarda los PDF y las fotos que se están importando y cache/work/ las hojas dibujadas al guardar.
  */
 class DocumentFiles(private val root: File, private val cache: File) {
     private val documentsDir get() = File(root, DOCUMENTS_DIR)
@@ -68,8 +68,8 @@ class DocumentFiles(private val root: File, private val cache: File) {
 
     fun delete(id: String): Boolean = file(id).delete()
 
-    /** Archivo nuevo en cache/imports/ para copiar ahí un PDF elegido por la usuaria. */
-    fun newImportFile(): File = File(importsDir.apply { mkdirs() }, "${UUID.randomUUID()}.pdf")
+    /** Archivo nuevo en cache/imports/ para copiar ahí un PDF o una foto que eligió la usuaria. */
+    fun newImportFile(extension: String = "pdf"): File = File(importsDir.apply { mkdirs() }, "${UUID.randomUUID()}.$extension")
 
     /** Carpeta temporal para un guardado; se borra al terminar, salga bien o mal. */
     inline fun <T> withWorkDir(block: (File) -> T): T {

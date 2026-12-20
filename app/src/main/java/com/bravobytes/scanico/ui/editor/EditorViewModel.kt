@@ -36,7 +36,7 @@ enum class EditorMode { EditPages, Merge, New }
 
 data class EditorUiState(
     val pages: List<EditorPage> = emptyList(),
-    /** Abriendo documentos o PDF. */
+    /** Abriendo documentos, PDF o fotos. */
     val loading: Boolean = true,
     /** Avance del guardado; null si no se está guardando. */
     val saving: SaveProgress? = null,
@@ -52,7 +52,7 @@ data class EditorUiState(
 data class Closed(@StringRes val message: Int?)
 
 /**
- * Hojas de un documento en armado: unir documentos, importar PDF o editar las hojas de uno.
+ * Hojas de un documento en armado: unir documentos, importar PDF o fotos, o editar las hojas de uno.
  * Nada se guarda hasta tocar Guardar; los documentos de origen no se tocan (salvo al editar, que reemplaza).
  */
 class EditorViewModel(private val route: EditorRoute, private val repository: DocumentRepository) : ViewModel() {
@@ -85,6 +85,7 @@ class EditorViewModel(private val route: EditorRoute, private val repository: Do
                 }
             }
             val imported = importAll(route.pdfUris.map(Uri::parse))
+            importPhotos(route.photoUris.map(Uri::parse))
             // Un solo PDF importado: su nombre de archivo es mejor sugerencia que la fecha.
             val suggested = imported.singleOrNull()?.name?.takeIf { route.documentIds.isEmpty() }
             _state.update { it.copy(loading = false, suggestedName = suggested) }
@@ -95,12 +96,30 @@ class EditorViewModel(private val route: EditorRoute, private val repository: Do
         append(repository.scannedPages(uris).zip(uris) { source, uri -> EditorPage(nextKey++, source, uri) })
     }
 
-    fun addPdfs(uris: List<Uri>) {
-        if (uris.isEmpty()) return
+    fun addPdfs(uris: List<Uri>) = load { importAll(uris) }
+
+    fun addPhotos(uris: List<Uri>) = load { importPhotos(uris) }
+
+    private fun load(import: suspend () -> Unit) {
         _state.update { it.copy(loading = true) }
         viewModelScope.launch {
-            importAll(uris)
+            import()
             _state.update { it.copy(loading = false) }
+        }
+    }
+
+    /** Agrega cada foto como una hoja, en orden. Las que no se puedan leer se saltan, con aviso. */
+    private suspend fun importPhotos(uris: List<Uri>) {
+        for (uri in uris) {
+            try {
+                val photo = repository.importPhoto(uri)
+                append(listOf(EditorPage(nextKey++, PageSource.Jpeg(photo.path) { photo.readBytes() }, photo)))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "No se pudo abrir la foto", e)
+                onError(if (e.isNoSpace()) R.string.error_no_space else R.string.error_photo_unreadable)
+            }
         }
     }
 
